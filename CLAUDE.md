@@ -3,9 +3,8 @@
 This file is the contract between the team and any AI agent working in this repo. Read it fully before changing anything.
 
 ## What this app is
-A freshly generated Rails 8.1 app (`module SensortowerTask`) with the guardrails kit on top. No domain code yet:
-no models, no migrations, no `db/schema.rb`, only the `/up` health route and no `root`. The first ticket defines the domain;
-update this section and the docs/ARCHITECTURE.md data model when it lands.
+Review Performance Metrics (`module SensortowerTask`): an app analyst measures the share of app-store reviews mentioning a keyword for one app and an inclusive date range. Built ticket by ticket (issues #1–#7, see SENSORTOWER_BACKLOG.md and TICKET_PROMPTS.md).
+Exists: review storage and text normalization (`ReviewDataset`, `Review`, `ReviewTextNormalizer`; data model in docs/ARCHITECTURE.md). Planned, not built yet: the `reviews:import` task, `GET /api/v1/keyword-density`, the Wilson interval, the Python verifier. Only the `/up` route exists; no `root`.
 Not here: auth (bcrypt commented out), Active Storage, Action Text/Mailbox, Action Cable, background queue (no Solid*), Tailwind.
 Stack: SQLite in `storage/*.sqlite3`, Propshaft, importmap, Turbo + Stimulus, Puma. Remote: GitHub `origin`, so tickets are issues.
 
@@ -42,7 +41,7 @@ Work is a ticket with acceptance criteria. With a GitHub remote it is an issue l
 ## Known debt (do not fix opportunistically; needs its own ticket)
 - `README.md` is the stock Rails placeholder.
 - Generator leftovers: `app/javascript/controllers/hello_controller.js`, `app/views/pwa/*` (routes commented out), stock `Dockerfile`.
-- No `db/schema.rb` until the first migration; CI therefore runs `db:create db:migrate`, not `db:test:prepare`.
+- CI's test job runs `db:create db:migrate`, written when there was no `db/schema.rb`; `db:test:prepare` would now work (protected file).
 - `.rubocop.yml` targets Ruby 3.3 while `.ruby-version` is 3.4.13 (human-owned file).
 
 ## Style
