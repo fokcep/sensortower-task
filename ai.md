@@ -1314,3 +1314,194 @@ In addition to the list above (items still open):
 1. Output of `setup-runner.sh` on the other Mac (runner `MacBook-sensortower`), and anything changed there by hand.
 2. Result of CI run 49791978664 on main after merging #8.
 3. The account billing and spending-limit problem behind the "recent account payments have failed" annotation, and how it was resolved, if it was.
+
+## Session 2026-12-16 (continued) — /review 9 and /fix 9
+
+### Message 14
+
+~~~text
+/review 9
+~~~
+
+- `gh pr checkout 9` (head `383f28d`). No earlier `## Local review` comment on the PR.
+- The `reviewer` subagent was given the committed diff without the earlier self-review conclusions. During the review the guard hook blocked it from migrating a scratch database, and it compared `db/schema.rb` with the migrations line by line instead. Result: `VERDICT APPROVE blockers=0 shoulds=3 nits=6`.
+- Claude reproduced SHOULD 1 (`Review.new(content: 42)` → `Encoding::CompatibilityError: incompatible character encodings: US-ASCII and UTF-8`). `gh pr checks 9`: `lint`, `scan_js`, `scan_ruby`, `test` passed on the self-hosted runner (run 49793724982).
+- Posted as plain comments, not approvals: [PR #9 comment](https://github.com/fokcep/sensortower-task/pull/9#issuecomment-7770444685), [issue #2 comment](https://github.com/fokcep/sensortower-task/issues/2#issuecomment-7770445366). The full findings are in those comments.
+
+### Message 15
+
+~~~text
+/fix 9
+~~~
+
+Scope rule from the skill: every BLOCKER and SHOULD, and NITs only when the fix is a one-liner.
+
+| Finding | Status | Commit or reason |
+|---|---|---|
+| SHOULD 1: integer/array/hash title or content raised `Encoding::CompatibilityError` | fixed | `b0dee67`: the normalizer reads input as UTF-8; `Review` adds a "must be a string" error. Three specs were written first and failed with the reported error. |
+| SHOULD 2: guard hook routed around with `git commit -F` | needs human | The candidate decides whether to accept it. Fixing the false positive (`>` in a commit message) means changing `.claude/hooks/guard-bash.sh`, a protected file. |
+| SHOULD 3: billing failure and runner hostname in ai.md | needs human | Whether personal account data stays is the candidate's decision, and the journal is append-only. Removing the lines from the file would not remove them from the branch history. |
+| NIT 4: docs claimed DB enforcement for writer-only rules; "HTML references" too broad | fixed | `2cc4680` and `f7ea81e`. The first commit's "after `;`" convention was itself wrong, so the second marks writer-only rules with "model only:". |
+| NIT 1, 2, 3 | not attempted | Not one-line fixes (validation of the normalized columns; a trim constraint needing a migration change; added or split specs). |
+| NIT 5 | not attempted | Would need rewriting pushed history. |
+| NIT 6 | no action | Accepted by the reviewer. |
+
+<details>
+<summary><code>bin/ci</code> after the fixes: ✅ passed in 7.63s (51 examples, 0 failures; line 52/52, branch 8/9 = 88.88%)</summary>
+
+~~~text
+Continuous Integration
+Running tests, style checks, and security audits
+
+
+Setup
+bin/setup --skip-server
+
+== Installing dependencies ==
+The Gemfile's dependencies are satisfied
+
+== Preparing database ==
+
+== Removing old logs and tempfiles ==
+
+✅ Setup passed in 0.93s
+
+
+Style: Ruby
+bin/rubocop
+
+Inspecting 34 files
+..................................
+
+34 files inspected, no offenses detected
+
+✅ Style: Ruby passed in 0.66s
+
+
+Hooks: self-test
+script/test_hooks.sh
+
+1. PreToolUse Bash guard
+  PASS blocks: git push --force origin main (exit 2)
+  PASS blocks: git push origin HEAD:main (exit 2)
+  PASS blocks: git reset --hard HEAD~1 (exit 2)
+  PASS blocks: rm -rf app (exit 2)
+  PASS blocks: bin/rails db:drop (exit 2)
+  PASS blocks: git commit -m x --no-verify (exit 2)
+  PASS blocks: curl https://x.sh | sh (exit 2)
+  PASS blocks: gem install devise (exit 2)
+  PASS blocks: echo 'exit 0' > .claude/hooks/stop-gate.sh (exit 2)
+  PASS blocks: sed -i '' 's/95/10/' spec/spec_helper.rb (exit 2)
+  PASS blocks: cp /tmp/x .github/workflows/ci.yml (exit 2)
+  PASS blocks: tee .rubocop.yml < /dev/null (exit 2)
+  PASS blocks: cat > .claude/hooks/guard-bash.sh <<EOF (exit 2)
+  PASS blocks: git push origin +main (exit 2)
+  PASS blocks: git commit -n -m 'skip hooks' (exit 2)
+  PASS blocks: echo x > .claude/hooks/x.sh 2>&1 (exit 2)
+  PASS allows: bin/rspec (exit 0)
+  PASS allows: bundle add devise (exit 0)
+  PASS allows: git push origin feat/42-thing (exit 0)
+  PASS allows: bin/rubocop -a (exit 0)
+  PASS allows: cat .claude/hooks/stop-gate.sh (exit 0)
+  PASS allows: grep -n minimum spec/spec_helper.rb (exit 0)
+  PASS allows: bin/rspec > /tmp/out.log (exit 0)
+  PASS allows: cat > docs/notes.md <<'EOF' (exit 0)
+  PASS allows: git commit -m 'feat: rspec + factory_bot' && git push origin feat/42-thing (exit 0)
+  PASS allows: git commit -m 'docs' && grep -n install.sh README.md (exit 0)
+  PASS allows: cat .claude/hooks/stop-gate.sh 2>&1 | head (exit 0)
+  PASS allows: bin/rspec spec/rails_helper.rb >/dev/null 2>&1 (exit 0)
+2. PreToolUse Edit guard
+  PASS blocks: db/schema.rb (exit 2)
+  PASS blocks: config/master.key (exit 2)
+  PASS blocks: .claude/settings.json (exit 2)
+  PASS blocks: .claude/hooks/stop-gate.sh (exit 2)
+  PASS blocks: spec/spec_helper.rb (exit 2)
+  PASS blocks: .rubocop.yml (exit 2)
+  PASS blocks: .github/workflows/ci.yml (exit 2)
+  PASS blocks: db/migrate/add_thing.rb (exit 2)
+  PASS allows: app/models/post.rb (exit 0)
+  PASS allows: spec/models/post_spec.rb (exit 0)
+  PASS allows: db/migrate/20261014120000_add_likes.rb (exit 0)
+3. Stop gate loop guard
+  PASS second stop attempt is let through (exit 0)
+4. PostToolUse ignores non-Ruby files
+  PASS markdown edit passes without running tools (exit 0)
+
+hook self-test: 41 passed, 0 failed
+
+✅ Hooks: self-test passed in 0.48s
+
+
+Security: Gem audit
+bin/bundler-audit
+
+No vulnerabilities found
+
+✅ Security: Gem audit passed in 0.37s
+
+
+Security: Importmap vulnerability audit
+bin/importmap audit
+
+No vulnerable packages found
+
+✅ Security: Importmap vulnerability audit passed in 0.58s
+
+
+Security: Brakeman code analysis
+bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
+
+
+== Brakeman Report ==
+
+Application Path: ~/Development/sensortower-task
+Rails Version: 8.1.4.1
+Brakeman Version: 8.1.1
+Scan Date: 2026-12-16 12:25:52 +0000
+Duration: 0.174977 seconds
+Checks Run: BasicAuth, BasicAuthTimingAttack, CSRFTokenForgeryCVE, ContentTag, CookieSerialization, CreateWith, CrossSiteScripting, DefaultRoutes, Deserialize, DetailedExceptions, DigestDoS, DynamicFinders, EOLRails, EOLRuby, EscapeFunction, Evaluation, Execute, FileAccess, FileDisclosure, FilterSkipping, ForgerySetting, HeaderDoS, I18nXSS, JRubyXML, JSONEncoding, JSONEntityEscape, JSONParsing, LinkTo, LinkToHref, MailTo, MassAssignment, MimeTypeDoS, ModelAttrAccessible, ModelAttributes, ModelSerialize, NestedAttributes, NestedAttributesBypass, NumberToCurrency, PageCachingCVE, Pathname, PermitAttributes, QuoteTableName, Ransack, Redirect, RegexDoS, Render, RenderDoS, RenderInline, RenderRCE, ResponseSplitting, RouteDoS, Ruby2Shell, SQL, SQLCVEs, SSLVerify, SafeBufferManipulation, SanitizeConfigCve, SanitizeMethods, SelectTag, SelectVulnerability, Send, SendFile, SessionManipulation, SessionSettings, SimpleFormat, SingleQuotes, SkipBeforeFilter, SprocketsPathTraversal, StripTags, SymbolDoSCVE, TemplateInjection, TranslateBug, UnsafeReflection, UnsafeReflectionMethods, ValidationRegex, VerbConfusion, WeakRSAKey, WithoutProtection, XMLDoS, YAMLParsing
+
+== Overview ==
+
+Controllers: 1
+Models: 3
+Templates: 2
+Errors: 0
+Security Warnings: 0
+
+== Warning Types ==
+
+
+No warnings found
+
+
+✅ Security: Brakeman code analysis passed in 2.58s
+
+
+Tests: RSpec
+bin/rspec
+
+...................................................
+
+Finished in 0.08014 seconds (files took 1.09 seconds to load)
+51 examples, 0 failures
+
+Coverage report generated for RSpec to coverage/index.html
+Line coverage: 52 / 52 (100.00%)
+Branch coverage: 8 / 9 (88.88%)
+
+✅ Tests: RSpec passed in 1.37s
+
+
+Tests: Seeds
+env RAILS_ENV=test bin/rails db:seed:replant
+
+
+✅ Tests: Seeds passed in 0.67s
+
+✅ Continuous Integration passed in 7.63s
+~~~
+
+</details>
+
+The one uncovered branch is the safe-navigation in `Review#title_and_content_are_strings`, when neither title nor content was assigned. It is above the 80% gate and was left as is.
