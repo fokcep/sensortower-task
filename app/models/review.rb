@@ -19,6 +19,32 @@ class Review < ApplicationRecord
   validates :rating, numericality: { only_integer: true, in: RATINGS }
   validate :title_and_content_are_strings
 
+  # A subquery keeps "which dataset" and "its reviews" in one statement, so a
+  # replacement committing in between cannot be observed, and lets SQLite
+  # SEARCH the (review_dataset_id, app_id, review_date) index (a JOIN scanned it).
+  scope :in_active_dataset, -> { where(review_dataset_id: ReviewDataset.where(active: true).select(:id)) }
+  scope :for_app_between, ->(app_id, dates) { where(app_id: app_id, review_date: dates) }
+
+  # [total, matching] for the current relation in one aggregate query. A review
+  # matches when its normalized title or content contains +normalized_term+ as
+  # a literal substring: instr() treats % _ and quotes as plain text. The term
+  # is a bind parameter (with prepared statements, as in test and production;
+  # development's query log tags disable them, so the adapter quotes it there).
+  def self.keyword_counts(normalized_term)
+    total, matches = pick(Arel.star.count, keyword_match(normalized_term).sum)
+    [ total.to_i, matches.to_i ]
+  end
+
+  # CASE WHEN instr(normalized_title, ?) > 0 OR instr(normalized_content, ?) > 0 THEN 1 ELSE 0 END
+  def self.keyword_match(normalized_term)
+    term = Arel::Nodes::BindParam.new(
+      ActiveRecord::Relation::QueryAttribute.new("term", normalized_term, ActiveModel::Type::String.new)
+    )
+    contains = ->(column) { Arel::Nodes::NamedFunction.new("instr", [ arel_table[column], term ]).gt(0) }
+    Arel::Nodes::Case.new.when(contains.call(:normalized_title).or(contains.call(:normalized_content))).then(1).else(0)
+  end
+  private_class_method :keyword_match
+
   # Integer IDs become decimal strings; string IDs are trimmed but keep their
   # case and leading zeros. Anything else (non-positive or fractional numbers,
   # booleans, arrays, blank strings) becomes nil and fails validation.
