@@ -2810,4 +2810,13 @@ env RAILS_ENV=test bin/rails db:seed:replant
 
 </details>
 
-<!-- T5_HANDOVER -->
+Commits on `feat/5-wilson-interval` (pre-commit RuboCop passed on each):
+
+~~~text
+997c949 feat: add WilsonInterval for 95% Wilson score bounds
+75a00f3 feat: add confidence_interval to the keyword density response
+083cdd8 chore: document the confidence interval and its limitations
+5edc720 chore: journal ticket #5 work
+~~~
+
+Hand-over: branch pushed on its own, then `gh pr create`. PR: [#12 feat: add a Wilson confidence interval](https://github.com/fokcep/sensortower-task/pull/12) (Closes #5). `/feature` result: `RESULT state=pr-open pr=12`.
