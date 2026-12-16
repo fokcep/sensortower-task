@@ -3153,4 +3153,14 @@ OK
 
 `bin/ci` after the fix: `✅ Continuous Integration passed`, 144 examples, 0 failures (no Ruby changed).
 
-<!-- T6_HANDOVER -->
+Commits on `feat/6-verify-examples`:
+
+~~~text
+fbf5a9b feat: add an independent Python verifier for the reference examples
+f966858 chore: document the verifier
+ddf2482 chore: journal ticket #6 work
+~~~
+
+Hand-over: branch pushed on its own, then `gh pr create`. PR: [#13 feat: verify the supplied examples independently](https://github.com/fokcep/sensortower-task/pull/13) (Closes #6). The PR states that the subagent review did not complete and asks for `/review 13` after the limit resets, and proposes the `config/ci.rb` step. `/feature` result: `RESULT state=pr-open pr=13`.
+
+Also noted for the #7 reconciliation: ai.md line 199 (ticket #1 section, already on main) contains an unredacted home-directory path. It sits inside the embedded `journal_check.sh` source; only command output had been redacted then.
