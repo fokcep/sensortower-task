@@ -1974,4 +1974,15 @@ env RAILS_ENV=test bin/rails db:seed:replant
 
 </details>
 
-<!-- T3_HANDOVER -->
+Commits on `feat/3-review-import` (pre-commit RuboCop passed on each):
+
+~~~text
+096be38 feat: add ReviewDataset.current for the active dataset
+61d9377 feat: add ReviewSnapshot to parse and validate the review JSON
+8970ea3 feat: add ReviewImport for atomic snapshot imports
+1b63f95 feat: add reviews:import rake task
+202b8b6 chore: document the review import
+2af97bc chore: journal ticket #3 work
+~~~
+
+Hand-over: branch pushed on its own, then `gh pr create`. PR: [#10 feat: import a review snapshot safely](https://github.com/fokcep/sensortower-task/pull/10) (Closes #3). Questions for the candidate are in the PR: rejecting an empty `reviews` array, and the inline `Rails/SkipsModelValidations` disable. `/feature` result: `RESULT state=pr-open pr=10`.
