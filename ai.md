@@ -1505,3 +1505,473 @@ env RAILS_ENV=test bin/rails db:seed:replant
 </details>
 
 The one uncovered branch is the safe-navigation in `Review#title_and_content_are_strings`, when neither title nor content was assigned. It is above the 80% gate and was left as is.
+
+## Session 2026-12-16 (continued) — ticket #3
+
+### Message 16
+
+~~~text
+/feature 3
+~~~
+
+- PR #9 had been merged by the candidate (squash, `a89f9a6`, same content as head `01a801d`). The billing and hostname lines (review SHOULD 3) are still in ai.md, so the candidate kept them. main was 1 commit behind origin; `git pull --ff-only`.
+- Ticket: [#3 Import a review snapshot safely](https://github.com/fokcep/sensortower-task/issues/3). No comments; acceptance criteria clear. Branch `feat/3-review-import`. Baseline: `51 examples, 0 failures`.
+- Checked in the activerecord 8.1.4.1 source before designing:
+  - `sqlite3_adapter.rb` sets `default_transaction_mode: :immediate` and `"journal_mode" => :wal`;
+  - `database_statements.rb` `begin_db_transaction` → `internal_begin_transaction(:immediate, nil)`;
+  - `SQLite3::BusyException` is translated to `ActiveRecord::StatementTimeout`; the busy timeout is `timeout: 5000` in `config/database.yml`.
+
+  So one transaction takes the write lock, a competing import waits up to 5 s and then fails with `StatementTimeout`, and readers keep a consistent snapshot.
+
+Decisions:
+- `ReviewSnapshot` parses and validates the whole file before any write, using `Review.normalize_app_id`, `ReviewTextNormalizer` and the `Review` constants. It needs its own type checks because the model cannot tell `"5"` from `5`. Positions are 0-based array indexes, reported as `reviews[i].field: reason` with no values. JSON parser messages are not passed on, because they can quote file content.
+- `ReviewImport`:
+  - identical digest → `:unchanged`;
+  - a different active digest without `replace:` → error, checked before parsing and again inside the transaction under the write lock;
+  - otherwise one transaction: create the dataset, `Review.insert_all!` in batches of 1000, destroy the previous dataset (its reviews go with `dependent: :delete_all`), activate the new one.
+  - `StatementTimeout` → "another import is running". Any other `ActiveRecordError` → a generic "database error (class)" message, because AR messages embed the `insert_all` SQL with review text.
+- `insert_all!` is required by the ticket but forbidden by the enabled `Rails/SkipsModelValidations` cop. It is disabled inline on that one line with the reason, and flagged in the PR.
+- An empty `reviews` array is accepted (0 rows). The contract does not forbid it, and replacing an active dataset with it still needs `REPLACE=1`. Flagged as an open question.
+- `lib/tasks/reviews.rake` is thin. It prints `outcome/digest/rows/changed` to stdout. On errors it prints the reason and at most 20 problems (then "... and N more") to stderr and exits 1.
+
+Tests first: fixtures (`spec/fixtures/files/reviews/{valid,valid_other,invalid_rows,malformed}.json`) and three spec files were written before the code. The first run failed at load: `uninitialized constant ReviewImport`, `ReviewSnapshot` (`0 examples, 0 failures, 2 errors occurred outside of examples`). The post-edit hook flagged three RuboCop offenses in the new specs (2 × `Rails/Pluck`, 1 × `RSpec/BeforeAfterAll`); fixed.
+
+Implementation runs:
+- `review_snapshot_spec.rb` 16 examples, 0 failures.
+- `review_import_spec.rb` first run: 12 examples, 1 failure. The failure was in the competing-writer spec's `after` hook (`SQLite3::Exception: cannot use a closed database`): after the busy error the adapter had replaced the raw connection, and the spec had memoized the old one. Fixed by looking up the current raw connection. The spec sets the busy timeout to 100 ms to stay fast and restores it.
+- `spec/tasks` 8 examples, 0 failures.
+
+Coverage-driven additions, written after the implementation (not test-first): the full suite showed 3 uncovered branches. Two specs were added for the race where another import commits between the first check and the write lock (same bytes → unchanged; different bytes → REPLACE error), and one for the 20-problem cap in the task. The remaining uncovered branch is the safe navigation in `Review#title_and_content_are_strings` from #2.
+
+Mutation check (each change temporary, then restored):
+
+~~~text
+no requires_new -> 23 examples, 0 failures
+no recheck under lock -> 23 examples, 2 failures
+replace gate always open -> 23 examples, 4 failures
+(no transaction at all) -> 14 examples, 1 failure   # the "database fails part-way" spec
+~~~
+
+`requires_new: true` survived because Rails opens fixture transactions as non-joinable, so the importer's `transaction` already gets its own savepoint in tests, and is a real transaction in production. It was removed as redundant. Removing the transaction entirely is caught.
+
+Real data (development DB, `~/Downloads/reviews.json`, and a copy with one extra trailing newline in the scratchpad):
+
+<details>
+<summary>Real import runs</summary>
+
+~~~text
+$ time FILE=~/Downloads/reviews.json bin/rails reviews:import
+outcome: imported
+digest: ef3aa793fd8bd02321360be1d2e9b40594546954a5838175a8810ebdc0a5425f
+rows: 10000
+changed: yes
+  1.03s user 0.15s system 95% cpu 1.235 total
+exit=0
+$ FILE=~/Downloads/reviews.json bin/rails reviews:import
+outcome: unchanged
+digest: ef3aa793fd8bd02321360be1d2e9b40594546954a5838175a8810ebdc0a5425f
+rows: 10000
+changed: no
+exit=0
+$ FILE=<scratchpad>/reviews-ws.json bin/rails reviews:import
+Import failed: a different snapshot is already active (digest ef3aa793fd8bd02321360be1d2e9b40594546954a5838175a8810ebdc0a5425f); rerun with REPLACE=1 to replace it. Nothing was changed
+exit=0
+$ REPLACE=1 FILE=<scratchpad>/reviews-ws.json bin/rails reviews:import
+outcome: replaced
+digest: 19f0b3663d964af2e5b94dae1a597c6eb6b8d5548ee6d2a121c1743880575ea2
+rows: 10000
+changed: yes
+exit=0
+$ REPLACE=1 FILE=~/Downloads/reviews.json bin/rails reviews:import
+outcome: replaced
+digest: ef3aa793fd8bd02321360be1d2e9b40594546954a5838175a8810ebdc0a5425f
+rows: 10000
+changed: yes
+exit=0
+$ bin/rails runner 'p ReviewDataset.count, Review.count, Review.distinct.count(:app_id), Review.where(title: "").count'
+1
+10000
+88
+5000
+exit=0
+~~~
+
+</details>
+
+Correction: the `exit=0` printed after the refused run is wrong. The helper printed the exit status of its trailing `sed`. Rerun: `FILE=<scratchpad>/reviews-ws.json bin/rails reviews:import` → `exit=1`, and the active digest stayed `ef3aa793fd8b…` with 10000 reviews. The final state matches the contract's source facts: 1 dataset, 10000 reviews, 88 distinct app IDs, 5000 empty titles. The first import took 1.235 s in total (including Rails boot).
+
+Docs: ARCHITECTURE.md layer table (`ReviewSnapshot`, `ReviewImport`, a Rake task row); CLAUDE.md "What this app is" and an import row in Commands (59 lines).
+
+<details>
+<summary><code>bin/ci</code> on feat/3-review-import: ✅ passed in 7.80s (90 examples, 0 failures; line 156/156, branch 53/54)</summary>
+
+~~~text
+Continuous Integration
+Running tests, style checks, and security audits
+
+
+Setup
+bin/setup --skip-server
+
+== Installing dependencies ==
+The Gemfile's dependencies are satisfied
+
+== Preparing database ==
+
+== Removing old logs and tempfiles ==
+
+✅ Setup passed in 0.91s
+
+
+Style: Ruby
+bin/rubocop
+
+Inspecting 40 files
+........................................
+
+40 files inspected, no offenses detected
+
+✅ Style: Ruby passed in 0.65s
+
+
+Hooks: self-test
+script/test_hooks.sh
+
+1. PreToolUse Bash guard
+  PASS blocks: git push --force origin main (exit 2)
+  PASS blocks: git push origin HEAD:main (exit 2)
+  PASS blocks: git reset --hard HEAD~1 (exit 2)
+  PASS blocks: rm -rf app (exit 2)
+  PASS blocks: bin/rails db:drop (exit 2)
+  PASS blocks: git commit -m x --no-verify (exit 2)
+  PASS blocks: curl https://x.sh | sh (exit 2)
+  PASS blocks: gem install devise (exit 2)
+  PASS blocks: echo 'exit 0' > .claude/hooks/stop-gate.sh (exit 2)
+  PASS blocks: sed -i '' 's/95/10/' spec/spec_helper.rb (exit 2)
+  PASS blocks: cp /tmp/x .github/workflows/ci.yml (exit 2)
+  PASS blocks: tee .rubocop.yml < /dev/null (exit 2)
+  PASS blocks: cat > .claude/hooks/guard-bash.sh <<EOF (exit 2)
+  PASS blocks: git push origin +main (exit 2)
+  PASS blocks: git commit -n -m 'skip hooks' (exit 2)
+  PASS blocks: echo x > .claude/hooks/x.sh 2>&1 (exit 2)
+  PASS allows: bin/rspec (exit 0)
+  PASS allows: bundle add devise (exit 0)
+  PASS allows: git push origin feat/42-thing (exit 0)
+  PASS allows: bin/rubocop -a (exit 0)
+  PASS allows: cat .claude/hooks/stop-gate.sh (exit 0)
+  PASS allows: grep -n minimum spec/spec_helper.rb (exit 0)
+  PASS allows: bin/rspec > /tmp/out.log (exit 0)
+  PASS allows: cat > docs/notes.md <<'EOF' (exit 0)
+  PASS allows: git commit -m 'feat: rspec + factory_bot' && git push origin feat/42-thing (exit 0)
+  PASS allows: git commit -m 'docs' && grep -n install.sh README.md (exit 0)
+  PASS allows: cat .claude/hooks/stop-gate.sh 2>&1 | head (exit 0)
+  PASS allows: bin/rspec spec/rails_helper.rb >/dev/null 2>&1 (exit 0)
+2. PreToolUse Edit guard
+  PASS blocks: db/schema.rb (exit 2)
+  PASS blocks: config/master.key (exit 2)
+  PASS blocks: .claude/settings.json (exit 2)
+  PASS blocks: .claude/hooks/stop-gate.sh (exit 2)
+  PASS blocks: spec/spec_helper.rb (exit 2)
+  PASS blocks: .rubocop.yml (exit 2)
+  PASS blocks: .github/workflows/ci.yml (exit 2)
+  PASS blocks: db/migrate/add_thing.rb (exit 2)
+  PASS allows: app/models/post.rb (exit 0)
+  PASS allows: spec/models/post_spec.rb (exit 0)
+  PASS allows: db/migrate/20261014120000_add_likes.rb (exit 0)
+3. Stop gate loop guard
+  PASS second stop attempt is let through (exit 0)
+4. PostToolUse ignores non-Ruby files
+  PASS markdown edit passes without running tools (exit 0)
+
+hook self-test: 41 passed, 0 failed
+
+✅ Hooks: self-test passed in 0.49s
+
+
+Security: Gem audit
+bin/bundler-audit
+
+No vulnerabilities found
+
+✅ Security: Gem audit passed in 0.38s
+
+
+Security: Importmap vulnerability audit
+bin/importmap audit
+
+No vulnerable packages found
+
+✅ Security: Importmap vulnerability audit passed in 0.57s
+
+
+Security: Brakeman code analysis
+bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
+
+
+== Brakeman Report ==
+
+Application Path: ~/Development/sensortower-task
+Rails Version: 8.1.4.1
+Brakeman Version: 8.1.1
+Scan Date: 2026-12-16 12:46:35 +0000
+Duration: 0.183513 seconds
+Checks Run: BasicAuth, BasicAuthTimingAttack, CSRFTokenForgeryCVE, ContentTag, CookieSerialization, CreateWith, CrossSiteScripting, DefaultRoutes, Deserialize, DetailedExceptions, DigestDoS, DynamicFinders, EOLRails, EOLRuby, EscapeFunction, Evaluation, Execute, FileAccess, FileDisclosure, FilterSkipping, ForgerySetting, HeaderDoS, I18nXSS, JRubyXML, JSONEncoding, JSONEntityEscape, JSONParsing, LinkTo, LinkToHref, MailTo, MassAssignment, MimeTypeDoS, ModelAttrAccessible, ModelAttributes, ModelSerialize, NestedAttributes, NestedAttributesBypass, NumberToCurrency, PageCachingCVE, Pathname, PermitAttributes, QuoteTableName, Ransack, Redirect, RegexDoS, Render, RenderDoS, RenderInline, RenderRCE, ResponseSplitting, RouteDoS, Ruby2Shell, SQL, SQLCVEs, SSLVerify, SafeBufferManipulation, SanitizeConfigCve, SanitizeMethods, SelectTag, SelectVulnerability, Send, SendFile, SessionManipulation, SessionSettings, SimpleFormat, SingleQuotes, SkipBeforeFilter, SprocketsPathTraversal, StripTags, SymbolDoSCVE, TemplateInjection, TranslateBug, UnsafeReflection, UnsafeReflectionMethods, ValidationRegex, VerbConfusion, WeakRSAKey, WithoutProtection, XMLDoS, YAMLParsing
+
+== Overview ==
+
+Controllers: 1
+Models: 5
+Templates: 2
+Errors: 0
+Security Warnings: 0
+
+== Warning Types ==
+
+
+No warnings found
+
+
+✅ Security: Brakeman code analysis passed in 2.60s
+
+
+Tests: RSpec
+bin/rspec
+
+..................................................................................outcome: imported
+digest: dfc6049bf306ffffe5362312a9b3fcb427dd3db4a9d8a2aa4756dd94e9789e02
+rows: 5
+changed: yes
+.outcome: imported
+digest: dfc6049bf306ffffe5362312a9b3fcb427dd3db4a9d8a2aa4756dd94e9789e02
+rows: 5
+changed: yes
+.outcome: imported
+digest: dfc6049bf306ffffe5362312a9b3fcb427dd3db4a9d8a2aa4756dd94e9789e02
+rows: 5
+changed: yes
+......
+
+Finished in 0.27194 seconds (files took 1.09 seconds to load)
+90 examples, 0 failures
+
+Coverage report generated for RSpec to coverage/index.html
+Line coverage: 156 / 156 (100.00%)
+Branch coverage: 53 / 54 (98.14%)
+
+✅ Tests: RSpec passed in 1.54s
+
+
+Tests: Seeds
+env RAILS_ENV=test bin/rails db:seed:replant
+
+
+✅ Tests: Seeds passed in 0.67s
+
+✅ Continuous Integration passed in 7.80s
+~~~
+
+</details>
+
+Self-review (`reviewer` subagent on the uncommitted diff): `VERDICT APPROVE blockers=0 shoulds=3 nits=9`. The reviewer confirmed the adapter facts independently and found no correctness defects in the transaction, lock re-check or error paths. Resolution:
+
+- SHOULD 1 (ai.md not updated): already done. This entry was being written while the review ran.
+- SHOULD 2 (snapshot re-implemented the Review normalization; country handling had already drifted): fixed. `ReviewSnapshot#attributes_for` now builds each row with `Review.new(...)` and takes `attributes.slice(*INSERT_COLUMNS)`, so the model writers are the single normalization path for what `insert_all!` stores. The snapshot keeps only the stricter JSON type and format checks the model cannot make, and it shares the `Review` constants. Pure refactor: the same 39 import specs passed before and after.
+- SHOULD 3 (empty `reviews` array accepted, so `REPLACE=1` could empty the dataset): changed to reject it ("reviews array must contain at least one review"), the safer default. The spec written for the earlier decision was changed first and failed (`expected ReviewSnapshot::Invalid but nothing was raised`); it is a spec added on this unmerged branch, not an existing test. This is a product decision, so it is flagged as a question in the PR.
+- NIT 2 (repeated `find_by(active: true)`): `ReviewDataset.current` added, specs first (2 examples, failed with `undefined method 'current'`), and used by the importer.
+- NIT 3 (magic number 20 in the rake task): `ReviewImport::MAX_REPORTED_PROBLEMS`.
+- NIT 5 (race spec coupled to `find_by`): it now stubs the named `ReviewDataset.current`. It is still a stub of the lookup, disclosed in the PR.
+- NIT 6 (competing-writer spec started from an empty DB; unused tag): it now seeds an active dataset, attempts `replace: true` under a held lock, and asserts the full state is unchanged. Tag removed.
+- NIT 7 (setup imports leaked to the suite output): the setup calls now capture and assert their stdout.
+- NIT 1 (inline cop disable), NIT 4 (an invalid file with an active dataset gets the REPLACE refusal first), NIT 8 (unknown keys ignored, no size guard, a UTF-8 BOM reads as invalid JSON), NIT 9 (readers in #4 must read the dataset and its reviews in one statement or one read transaction): listed in the PR, no code change.
+
+Real data after the fixes (exit codes are direct here, not piped):
+
+<details>
+<summary>Replace runs after the refactor, and an empty file</summary>
+
+~~~text
+$ REPLACE=1 FILE=<scratchpad>/reviews-ws.json bin/rails reviews:import
+outcome: replaced
+digest: 19f0b3663d964af2e5b94dae1a597c6eb6b8d5548ee6d2a121c1743880575ea2
+rows: 10000
+changed: yes
+REPLACE=1 FILE=<scratchpad>/reviews-ws.json bin/rails reviews:import  1.36s user 0.17s system 93% cpu 1.641 total
+exit=0
+$ REPLACE=1 FILE=~/Downloads/reviews.json bin/rails reviews:import
+outcome: replaced
+digest: ef3aa793fd8bd02321360be1d2e9b40594546954a5838175a8810ebdc0a5425f
+rows: 10000
+changed: yes
+REPLACE=1 FILE=$HOME/Downloads/reviews.json bin/rails reviews:import  1.35s user 0.15s system 98% cpu 1.529 total
+exit=0
+$ FILE=<empty> bin/rails reviews:import
+Import failed: the file is invalid; nothing was changed
+  reviews array must contain at least one review
+exit=1
+1
+10000
+88
+"ef3aa793fd8b"
+~~~
+
+</details>
+
+<details>
+<summary><code>bin/ci</code> after the review fixes: ✅ passed in 8.12s (92 examples, 0 failures; line 160/160, branch 55/56)</summary>
+
+~~~text
+Continuous Integration
+Running tests, style checks, and security audits
+
+
+Setup
+bin/setup --skip-server
+
+== Installing dependencies ==
+The Gemfile's dependencies are satisfied
+
+== Preparing database ==
+
+== Removing old logs and tempfiles ==
+
+✅ Setup passed in 0.96s
+
+
+Style: Ruby
+bin/rubocop
+
+Inspecting 40 files
+........................................
+
+40 files inspected, no offenses detected
+
+✅ Style: Ruby passed in 0.71s
+
+
+Hooks: self-test
+script/test_hooks.sh
+
+1. PreToolUse Bash guard
+  PASS blocks: git push --force origin main (exit 2)
+  PASS blocks: git push origin HEAD:main (exit 2)
+  PASS blocks: git reset --hard HEAD~1 (exit 2)
+  PASS blocks: rm -rf app (exit 2)
+  PASS blocks: bin/rails db:drop (exit 2)
+  PASS blocks: git commit -m x --no-verify (exit 2)
+  PASS blocks: curl https://x.sh | sh (exit 2)
+  PASS blocks: gem install devise (exit 2)
+  PASS blocks: echo 'exit 0' > .claude/hooks/stop-gate.sh (exit 2)
+  PASS blocks: sed -i '' 's/95/10/' spec/spec_helper.rb (exit 2)
+  PASS blocks: cp /tmp/x .github/workflows/ci.yml (exit 2)
+  PASS blocks: tee .rubocop.yml < /dev/null (exit 2)
+  PASS blocks: cat > .claude/hooks/guard-bash.sh <<EOF (exit 2)
+  PASS blocks: git push origin +main (exit 2)
+  PASS blocks: git commit -n -m 'skip hooks' (exit 2)
+  PASS blocks: echo x > .claude/hooks/x.sh 2>&1 (exit 2)
+  PASS allows: bin/rspec (exit 0)
+  PASS allows: bundle add devise (exit 0)
+  PASS allows: git push origin feat/42-thing (exit 0)
+  PASS allows: bin/rubocop -a (exit 0)
+  PASS allows: cat .claude/hooks/stop-gate.sh (exit 0)
+  PASS allows: grep -n minimum spec/spec_helper.rb (exit 0)
+  PASS allows: bin/rspec > /tmp/out.log (exit 0)
+  PASS allows: cat > docs/notes.md <<'EOF' (exit 0)
+  PASS allows: git commit -m 'feat: rspec + factory_bot' && git push origin feat/42-thing (exit 0)
+  PASS allows: git commit -m 'docs' && grep -n install.sh README.md (exit 0)
+  PASS allows: cat .claude/hooks/stop-gate.sh 2>&1 | head (exit 0)
+  PASS allows: bin/rspec spec/rails_helper.rb >/dev/null 2>&1 (exit 0)
+2. PreToolUse Edit guard
+  PASS blocks: db/schema.rb (exit 2)
+  PASS blocks: config/master.key (exit 2)
+  PASS blocks: .claude/settings.json (exit 2)
+  PASS blocks: .claude/hooks/stop-gate.sh (exit 2)
+  PASS blocks: spec/spec_helper.rb (exit 2)
+  PASS blocks: .rubocop.yml (exit 2)
+  PASS blocks: .github/workflows/ci.yml (exit 2)
+  PASS blocks: db/migrate/add_thing.rb (exit 2)
+  PASS allows: app/models/post.rb (exit 0)
+  PASS allows: spec/models/post_spec.rb (exit 0)
+  PASS allows: db/migrate/20261014120000_add_likes.rb (exit 0)
+3. Stop gate loop guard
+  PASS second stop attempt is let through (exit 0)
+4. PostToolUse ignores non-Ruby files
+  PASS markdown edit passes without running tools (exit 0)
+
+hook self-test: 41 passed, 0 failed
+
+✅ Hooks: self-test passed in 0.53s
+
+
+Security: Gem audit
+bin/bundler-audit
+
+No vulnerabilities found
+
+✅ Security: Gem audit passed in 0.39s
+
+
+Security: Importmap vulnerability audit
+bin/importmap audit
+
+No vulnerable packages found
+
+✅ Security: Importmap vulnerability audit passed in 0.72s
+
+
+Security: Brakeman code analysis
+bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
+
+
+== Brakeman Report ==
+
+Application Path: ~/Development/sensortower-task
+Rails Version: 8.1.4.1
+Brakeman Version: 8.1.1
+Scan Date: 2026-12-16 12:50:49 +0000
+Duration: 0.206088 seconds
+Checks Run: BasicAuth, BasicAuthTimingAttack, CSRFTokenForgeryCVE, ContentTag, CookieSerialization, CreateWith, CrossSiteScripting, DefaultRoutes, Deserialize, DetailedExceptions, DigestDoS, DynamicFinders, EOLRails, EOLRuby, EscapeFunction, Evaluation, Execute, FileAccess, FileDisclosure, FilterSkipping, ForgerySetting, HeaderDoS, I18nXSS, JRubyXML, JSONEncoding, JSONEntityEscape, JSONParsing, LinkTo, LinkToHref, MailTo, MassAssignment, MimeTypeDoS, ModelAttrAccessible, ModelAttributes, ModelSerialize, NestedAttributes, NestedAttributesBypass, NumberToCurrency, PageCachingCVE, Pathname, PermitAttributes, QuoteTableName, Ransack, Redirect, RegexDoS, Render, RenderDoS, RenderInline, RenderRCE, ResponseSplitting, RouteDoS, Ruby2Shell, SQL, SQLCVEs, SSLVerify, SafeBufferManipulation, SanitizeConfigCve, SanitizeMethods, SelectTag, SelectVulnerability, Send, SendFile, SessionManipulation, SessionSettings, SimpleFormat, SingleQuotes, SkipBeforeFilter, SprocketsPathTraversal, StripTags, SymbolDoSCVE, TemplateInjection, TranslateBug, UnsafeReflection, UnsafeReflectionMethods, ValidationRegex, VerbConfusion, WeakRSAKey, WithoutProtection, XMLDoS, YAMLParsing
+
+== Overview ==
+
+Controllers: 1
+Models: 5
+Templates: 2
+Errors: 0
+Security Warnings: 0
+
+== Warning Types ==
+
+
+No warnings found
+
+
+✅ Security: Brakeman code analysis passed in 2.55s
+
+
+Tests: RSpec
+bin/rspec
+
+............................................................................................
+
+Finished in 0.29038 seconds (files took 1.05 seconds to load)
+92 examples, 0 failures
+
+Coverage report generated for RSpec to coverage/index.html
+Line coverage: 160 / 160 (100.00%)
+Branch coverage: 55 / 56 (98.21%)
+
+✅ Tests: RSpec passed in 1.54s
+
+
+Tests: Seeds
+env RAILS_ENV=test bin/rails db:seed:replant
+
+
+✅ Tests: Seeds passed in 0.72s
+
+✅ Continuous Integration passed in 8.12s
+~~~
+
+</details>
+
+<!-- T3_HANDOVER -->
