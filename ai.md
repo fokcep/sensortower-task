@@ -2820,3 +2820,347 @@ Commits on `feat/5-wilson-interval` (pre-commit RuboCop passed on each):
 ~~~
 
 Hand-over: branch pushed on its own, then `gh pr create`. PR: [#12 feat: add a Wilson confidence interval](https://github.com/fokcep/sensortower-task/pull/12) (Closes #5). `/feature` result: `RESULT state=pr-open pr=12`.
+
+## Session 2026-12-16 (continued) — ticket #6
+
+### Message 20
+
+~~~text
+/feature 6
+~~~
+
+- PR #12 had been merged by the candidate (squash `40bdc3a`, 2026-12-16T16:11:38Z), with no comments. main fast-forwarded to `40bdc3a`.
+- Ticket: [#6 Verify the supplied examples independently](https://github.com/fokcep/sensortower-task/issues/6). No comments; acceptance criteria clear. Branch `feat/6-verify-examples`. RSpec baseline: `144 examples, 0 failures`. Python 3.14.7.
+
+Decisions:
+- The path is `scripts/` as the ticket says. The kit's own helpers live in `script/`.
+- The script holds only the five queries. Expected numbers are always computed from the raw JSON; the "Verified examples" table is not built in. Counts are compared exactly. Density and the Wilson bounds are compared unrounded against the API's 4-decimal values within 1e-4.
+- Exit status: 0 everything matches; 1 a mismatch; 2 an invalid file, unreachable server, HTTP error or non-JSON answer.
+- The Python tests are not run by `bin/ci`. Adding a step means editing `config/ci.rb`, which the guard protects, so it is proposed to the candidate instead.
+
+Data check before coding (counts only): fields with U+001C–U+001F/U+0085, which Python's `str.split` treats as whitespace and Ruby's `[[:space:]]` does not: 0. Semicolon-terminated references: `&#34; &#39; &amp; &gt; &lt;`. String IDs needing a strip: 0.
+
+Tests first: `scripts/test_verify_examples.py` (unittest; a local `http.server` on an ephemeral port; a closed port for "unavailable") failed at import before the script existed. After implementation: 18 tests OK. Pyright flagged a `log_message` signature and `__doc__` possibly being None; both fixed.
+
+Mutation check (temporary, restored):
+
+~~~text
+match across fields -> FAILED (failures=3)
+exclusive end date -> FAILED (failures=1)
+decode twice -> FAILED (failures=1)
+always exit 0 -> FAILED (failures=1)
+~~~
+
+<details>
+<summary>Real server (development DB with the real data, <code>bin/rails server -p 3000</code>), first version</summary>
+
+~~~text
+$ python3 scripts/verify_examples.py --file ~/Downloads/reviews.json
+PASS com.roblox.client 2025-01-01..2025-03-31 'fun game': expected 5/232 = 2.1552%, API 5/232 = 2.1552%
+PASS com.roblox.client 2025-01-01..2025-03-31 'bug': expected 18/232 = 7.7586%, API 18/232 = 7.7586%
+PASS com.duolingo 2025-01-01..2025-03-31 'ads': expected 17/126 = 13.4921%, API 17/126 = 13.4921%
+PASS 431946152 2025-01-01..2025-03-31 'bug': expected 11/251 = 4.3825%, API 11/251 = 4.3825%
+PASS com.snapchat.android 2025-01-01..2025-03-31 'update': expected 3/21 = 14.2857%, API 3/21 = 14.2857%
+5 of 5 examples match
+exit=0
+$ python3 scripts/verify_examples.py --file spec/fixtures/files/reviews/valid.json
+FAIL com.roblox.client 2025-01-01..2025-03-31 'fun game': expected 0/0 = null, API 5/232 = 2.1552% (differs in total_reviews, matching_reviews, density_percent, confidence_interval)
+FAIL com.roblox.client 2025-01-01..2025-03-31 'bug': expected 0/0 = null, API 18/232 = 7.7586% (differs in total_reviews, matching_reviews, density_percent, confidence_interval)
+FAIL com.duolingo 2025-01-01..2025-03-31 'ads': expected 0/0 = null, API 17/126 = 13.4921% (differs in total_reviews, matching_reviews, density_percent, confidence_interval)
+FAIL 431946152 2025-01-01..2025-03-31 'bug': expected 2/2 = 100.0000%, API 11/251 = 4.3825% (differs in total_reviews, matching_reviews, density_percent, confidence_interval.lower_percent, confidence_interval.upper_percent)
+FAIL com.snapchat.android 2025-01-01..2025-03-31 'update': expected 0/0 = null, API 3/21 = 14.2857% (differs in total_reviews, matching_reviews, density_percent, confidence_interval)
+0 of 5 examples match
+exit=1
+$ python3 scripts/verify_examples.py --file ~/Downloads/reviews.json
+ERROR: cannot reach http://localhost:3000: [Errno 61] Connection refused
+exit=2
+$ python3 scripts/verify_examples.py --file does/not/exist.json
+ERROR: cannot read does/not/exist.json: No such file or directory
+exit=2
+~~~
+
+</details>
+
+(The server writes and deletes its own pid file; the earlier `cat ... server6.pid: No such file` line came from the script's own check after shutdown.)
+
+**Finding: a normalization difference.** Claude compared the verifier's normalization with the normalized columns Rails stored, for all 10,000 rows (exported to the scratchpad, never printed, then deleted). Result: `app_id differences=0 | normalized title differences=0 | normalized content differences=1`.
+
+Diagnosed by code point only, without printing the review text. Row 4096 contains a bare `&not` with no semicolon. Python's `html.unescape` applies HTML5's browser error-recovery rule and decodes it (and a bare `&amp`) to `¬`. Ruby's `CGI.unescapeHTML` decodes only semicolon-terminated references. An ampersand typed before a word is not a character reference, and the data profile found only semicolon-terminated ones. So the app is right and the verifier was wrong.
+
+The verifier now decodes only `&name;`, `&#n;` and `&#xh;` matches, each once. A test was written first and failed (`'q&a ¬ good ¬ &' != 'q&a &not good ¬ &amp'`), then passed. Remaining known difference: Python decodes every HTML5 named reference that has a semicolon (e.g. `&eacute;`), while Rails decodes only numeric references plus amp/quot/apos/lt/gt. None of those occur in the source.
+
+<details>
+<summary>After the fix: whole-dataset normalization comparison and real-server run</summary>
+
+~~~text
+rows stored=10000 source=10000 | app_id differences=0 | normalized title differences=0 | normalized content differences=0
+$ python3 scripts/verify_examples.py --file ~/Downloads/reviews.json
+PASS com.roblox.client 2025-01-01..2025-03-31 'fun game': expected 5/232 = 2.1552%, API 5/232 = 2.1552%
+PASS com.roblox.client 2025-01-01..2025-03-31 'bug': expected 18/232 = 7.7586%, API 18/232 = 7.7586%
+PASS com.duolingo 2025-01-01..2025-03-31 'ads': expected 17/126 = 13.4921%, API 17/126 = 13.4921%
+PASS 431946152 2025-01-01..2025-03-31 'bug': expected 11/251 = 4.3825%, API 11/251 = 4.3825%
+PASS com.snapchat.android 2025-01-01..2025-03-31 'update': expected 3/21 = 14.2857%, API 3/21 = 14.2857%
+5 of 5 examples match
+exit=0
+~~~
+
+</details>
+
+<details>
+<summary><code>python3 -m unittest discover -s scripts -v</code> (19 tests)</summary>
+
+~~~text
+test_counts_each_review_once_without_matching_across_fields (test_verify_examples.ExpectedTest.test_counts_each_review_once_without_matching_across_fields) ... ok
+test_returns_null_density_and_interval_for_an_empty_range (test_verify_examples.ExpectedTest.test_returns_null_density_and_interval_for_an_empty_range) ... ok
+test_uses_inclusive_dates_and_integer_app_ids_as_strings (test_verify_examples.ExpectedTest.test_uses_inclusive_dates_and_integer_app_ids_as_strings) ... ok
+test_rejects_a_file_without_a_reviews_array (test_verify_examples.LoadReviewsTest.test_rejects_a_file_without_a_reviews_array) ... ok
+test_rejects_a_missing_file (test_verify_examples.LoadReviewsTest.test_rejects_a_missing_file) ... ok
+test_rejects_a_row_with_missing_fields_by_position (test_verify_examples.LoadReviewsTest.test_rejects_a_row_with_missing_fields_by_position) ... ok
+test_rejects_invalid_json (test_verify_examples.LoadReviewsTest.test_rejects_invalid_json) ... ok
+test_never_prints_review_text (test_verify_examples.MainTest.test_never_prints_review_text) ... ok
+test_passes_and_exits_zero_when_the_api_agrees (test_verify_examples.MainTest.test_passes_and_exits_zero_when_the_api_agrees) ... ok
+test_reports_a_mismatch_and_exits_one (test_verify_examples.MainTest.test_reports_a_mismatch_and_exits_one) ... ok
+test_reports_an_http_error_and_exits_two (test_verify_examples.MainTest.test_reports_an_http_error_and_exits_two) ... ok
+test_reports_an_invalid_file_and_exits_two (test_verify_examples.MainTest.test_reports_an_invalid_file_and_exits_two) ... ok
+test_reports_an_unavailable_server_and_exits_two (test_verify_examples.MainTest.test_reports_an_unavailable_server_and_exits_two) ... ok
+test_applies_nfkc_casefold_and_collapses_whitespace (test_verify_examples.NormalizeTest.test_applies_nfkc_casefold_and_collapses_whitespace) ... ok
+test_decodes_character_references_once (test_verify_examples.NormalizeTest.test_decodes_character_references_once) ... ok
+test_decodes_only_references_terminated_by_a_semicolon (test_verify_examples.NormalizeTest.test_decodes_only_references_terminated_by_a_semicolon) ... ok
+test_treats_null_as_empty (test_verify_examples.NormalizeTest.test_treats_null_as_empty) ... ok
+test_matches_the_documented_example (test_verify_examples.WilsonTest.test_matches_the_documented_example) ... ok
+test_stays_within_0_and_100 (test_verify_examples.WilsonTest.test_stays_within_0_and_100) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 2.036s
+
+OK
+~~~
+
+</details>
+
+Docs: CLAUDE.md (description, two command rows, a Known debt line about `bin/ci`; 62 lines); ARCHITECTURE.md gains a Verifier row ("must not import or share app code").
+
+<details>
+<summary><code>bin/ci</code> on feat/6-verify-examples: ✅ passed in 8.34s (144 examples, 0 failures; line 253/253, branch 88/90; no Ruby changed)</summary>
+
+~~~text
+Continuous Integration
+Running tests, style checks, and security audits
+
+
+Setup
+bin/setup --skip-server
+
+== Installing dependencies ==
+The Gemfile's dependencies are satisfied
+
+== Preparing database ==
+
+== Removing old logs and tempfiles ==
+
+✅ Setup passed in 1.19s
+
+
+Style: Ruby
+bin/rubocop
+
+Inspecting 49 files
+.................................................
+
+49 files inspected, no offenses detected
+
+✅ Style: Ruby passed in 1.00s
+
+
+Hooks: self-test
+script/test_hooks.sh
+
+1. PreToolUse Bash guard
+  PASS blocks: git push --force origin main (exit 2)
+  PASS blocks: git push origin HEAD:main (exit 2)
+  PASS blocks: git reset --hard HEAD~1 (exit 2)
+  PASS blocks: rm -rf app (exit 2)
+  PASS blocks: bin/rails db:drop (exit 2)
+  PASS blocks: git commit -m x --no-verify (exit 2)
+  PASS blocks: curl https://x.sh | sh (exit 2)
+  PASS blocks: gem install devise (exit 2)
+  PASS blocks: echo 'exit 0' > .claude/hooks/stop-gate.sh (exit 2)
+  PASS blocks: sed -i '' 's/95/10/' spec/spec_helper.rb (exit 2)
+  PASS blocks: cp /tmp/x .github/workflows/ci.yml (exit 2)
+  PASS blocks: tee .rubocop.yml < /dev/null (exit 2)
+  PASS blocks: cat > .claude/hooks/guard-bash.sh <<EOF (exit 2)
+  PASS blocks: git push origin +main (exit 2)
+  PASS blocks: git commit -n -m 'skip hooks' (exit 2)
+  PASS blocks: echo x > .claude/hooks/x.sh 2>&1 (exit 2)
+  PASS allows: bin/rspec (exit 0)
+  PASS allows: bundle add devise (exit 0)
+  PASS allows: git push origin feat/42-thing (exit 0)
+  PASS allows: bin/rubocop -a (exit 0)
+  PASS allows: cat .claude/hooks/stop-gate.sh (exit 0)
+  PASS allows: grep -n minimum spec/spec_helper.rb (exit 0)
+  PASS allows: bin/rspec > /tmp/out.log (exit 0)
+  PASS allows: cat > docs/notes.md <<'EOF' (exit 0)
+  PASS allows: git commit -m 'feat: rspec + factory_bot' && git push origin feat/42-thing (exit 0)
+  PASS allows: git commit -m 'docs' && grep -n install.sh README.md (exit 0)
+  PASS allows: cat .claude/hooks/stop-gate.sh 2>&1 | head (exit 0)
+  PASS allows: bin/rspec spec/rails_helper.rb >/dev/null 2>&1 (exit 0)
+2. PreToolUse Edit guard
+  PASS blocks: db/schema.rb (exit 2)
+  PASS blocks: config/master.key (exit 2)
+  PASS blocks: .claude/settings.json (exit 2)
+  PASS blocks: .claude/hooks/stop-gate.sh (exit 2)
+  PASS blocks: spec/spec_helper.rb (exit 2)
+  PASS blocks: .rubocop.yml (exit 2)
+  PASS blocks: .github/workflows/ci.yml (exit 2)
+  PASS blocks: db/migrate/add_thing.rb (exit 2)
+  PASS allows: app/models/post.rb (exit 0)
+  PASS allows: spec/models/post_spec.rb (exit 0)
+  PASS allows: db/migrate/20261014120000_add_likes.rb (exit 0)
+3. Stop gate loop guard
+  PASS second stop attempt is let through (exit 0)
+4. PostToolUse ignores non-Ruby files
+  PASS markdown edit passes without running tools (exit 0)
+
+hook self-test: 41 passed, 0 failed
+
+✅ Hooks: self-test passed in 0.53s
+
+
+Security: Gem audit
+bin/bundler-audit
+
+No vulnerabilities found
+
+✅ Security: Gem audit passed in 0.42s
+
+
+Security: Importmap vulnerability audit
+bin/importmap audit
+
+No vulnerable packages found
+
+✅ Security: Importmap vulnerability audit passed in 0.66s
+
+
+Security: Brakeman code analysis
+bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
+
+
+== Brakeman Report ==
+
+Application Path: ~/Development/sensortower-task
+Rails Version: 8.1.4.1
+Brakeman Version: 8.1.1
+Scan Date: 2026-12-16 16:15:25 +0000
+Duration: 0.196791 seconds
+Checks Run: BasicAuth, BasicAuthTimingAttack, CSRFTokenForgeryCVE, ContentTag, CookieSerialization, CreateWith, CrossSiteScripting, DefaultRoutes, Deserialize, DetailedExceptions, DigestDoS, DynamicFinders, EOLRails, EOLRuby, EscapeFunction, Evaluation, Execute, FileAccess, FileDisclosure, FilterSkipping, ForgerySetting, HeaderDoS, I18nXSS, JRubyXML, JSONEncoding, JSONEntityEscape, JSONParsing, LinkTo, LinkToHref, MailTo, MassAssignment, MimeTypeDoS, ModelAttrAccessible, ModelAttributes, ModelSerialize, NestedAttributes, NestedAttributesBypass, NumberToCurrency, PageCachingCVE, Pathname, PermitAttributes, QuoteTableName, Ransack, Redirect, RegexDoS, Render, RenderDoS, RenderInline, RenderRCE, ResponseSplitting, RouteDoS, Ruby2Shell, SQL, SQLCVEs, SSLVerify, SafeBufferManipulation, SanitizeConfigCve, SanitizeMethods, SelectTag, SelectVulnerability, Send, SendFile, SessionManipulation, SessionSettings, SimpleFormat, SingleQuotes, SkipBeforeFilter, SprocketsPathTraversal, StripTags, SymbolDoSCVE, TemplateInjection, TranslateBug, UnsafeReflection, UnsafeReflectionMethods, ValidationRegex, VerbConfusion, WeakRSAKey, WithoutProtection, XMLDoS, YAMLParsing
+
+== Overview ==
+
+Controllers: 2
+Models: 8
+Templates: 2
+Errors: 0
+Security Warnings: 0
+
+== Warning Types ==
+
+
+No warnings found
+
+
+✅ Security: Brakeman code analysis passed in 1.91s
+
+
+Tests: RSpec
+bin/rspec
+
+................................................................................................................................................
+
+Finished in 0.55693 seconds (files took 1.18 seconds to load)
+144 examples, 0 failures
+
+Coverage report generated for RSpec to coverage/index.html
+Line coverage: 253 / 253 (100.00%)
+Branch coverage: 88 / 90 (97.77%)
+
+✅ Tests: RSpec passed in 1.96s
+
+
+Tests: Seeds
+env RAILS_ENV=test bin/rails db:seed:replant
+
+
+✅ Tests: Seeds passed in 0.66s
+
+✅ Continuous Integration passed in 8.34s
+~~~
+
+</details>
+
+Proposed for the candidate (protected file `config/ci.rb`, not edited): add `step "Tests: verifier (Python)", "python3 -m unittest discover -s scripts"` after the RSpec step.
+
+Self-review: **the `reviewer` subagent did not complete.** It ended early with an API error: "You've hit your weekly limit · resets Dec 18 at 12am (Europe/London)" (HTTP 429). It produced no findings.
+
+### Message 21
+
+~~~text
+carryon
+~~~
+
+Claude continued without the subagent review and re-checked the diff itself, against the points the review brief listed:
+- the 1e-4 tolerance (a correct 4-decimal value differs by at most 5e-5);
+- null density and null interval comparisons;
+- exit codes;
+- no review text in output.
+
+One defect found: an API answer that is valid JSON but not an object (e.g. a list) crashed `compare()` with `AttributeError: 'list' object has no attribute 'get'` instead of exiting 2. A test was written first and failed with that error. `fetch` now raises `VerificationError` ("did not answer with a JSON object"), and the test passes.
+
+Not done: an independent review of this ticket. Run `/review` on the PR after the limit resets.
+
+<details>
+<summary><code>python3 -m unittest discover -s scripts -v</code> after the fix (20 tests, OK)</summary>
+
+~~~text
+test_counts_each_review_once_without_matching_across_fields (test_verify_examples.ExpectedTest.test_counts_each_review_once_without_matching_across_fields) ... ok
+test_returns_null_density_and_interval_for_an_empty_range (test_verify_examples.ExpectedTest.test_returns_null_density_and_interval_for_an_empty_range) ... ok
+test_uses_inclusive_dates_and_integer_app_ids_as_strings (test_verify_examples.ExpectedTest.test_uses_inclusive_dates_and_integer_app_ids_as_strings) ... ok
+test_rejects_a_file_without_a_reviews_array (test_verify_examples.LoadReviewsTest.test_rejects_a_file_without_a_reviews_array) ... ok
+test_rejects_a_missing_file (test_verify_examples.LoadReviewsTest.test_rejects_a_missing_file) ... ok
+test_rejects_a_row_with_missing_fields_by_position (test_verify_examples.LoadReviewsTest.test_rejects_a_row_with_missing_fields_by_position) ... ok
+test_rejects_invalid_json (test_verify_examples.LoadReviewsTest.test_rejects_invalid_json) ... ok
+test_never_prints_review_text (test_verify_examples.MainTest.test_never_prints_review_text) ... ok
+test_passes_and_exits_zero_when_the_api_agrees (test_verify_examples.MainTest.test_passes_and_exits_zero_when_the_api_agrees) ... ok
+test_reports_a_json_answer_that_is_not_an_object_and_exits_two (test_verify_examples.MainTest.test_reports_a_json_answer_that_is_not_an_object_and_exits_two) ... ok
+test_reports_a_mismatch_and_exits_one (test_verify_examples.MainTest.test_reports_a_mismatch_and_exits_one) ... ok
+test_reports_an_http_error_and_exits_two (test_verify_examples.MainTest.test_reports_an_http_error_and_exits_two) ... ok
+test_reports_an_invalid_file_and_exits_two (test_verify_examples.MainTest.test_reports_an_invalid_file_and_exits_two) ... ok
+test_reports_an_unavailable_server_and_exits_two (test_verify_examples.MainTest.test_reports_an_unavailable_server_and_exits_two) ... ok
+test_applies_nfkc_casefold_and_collapses_whitespace (test_verify_examples.NormalizeTest.test_applies_nfkc_casefold_and_collapses_whitespace) ... ok
+test_decodes_character_references_once (test_verify_examples.NormalizeTest.test_decodes_character_references_once) ... ok
+test_decodes_only_references_terminated_by_a_semicolon (test_verify_examples.NormalizeTest.test_decodes_only_references_terminated_by_a_semicolon) ... ok
+test_treats_null_as_empty (test_verify_examples.NormalizeTest.test_treats_null_as_empty) ... ok
+test_matches_the_documented_example (test_verify_examples.WilsonTest.test_matches_the_documented_example) ... ok
+test_stays_within_0_and_100 (test_verify_examples.WilsonTest.test_stays_within_0_and_100) ... ok
+
+----------------------------------------------------------------------
+Ran 20 tests in 2.046s
+
+OK
+~~~
+
+</details>
+
+`bin/ci` after the fix: `✅ Continuous Integration passed`, 144 examples, 0 failures (no Ruby changed).
+
+Commits on `feat/6-verify-examples`:
+
+~~~text
+fbf5a9b feat: add an independent Python verifier for the reference examples
+f966858 chore: document the verifier
+ddf2482 chore: journal ticket #6 work
+~~~
+
+Hand-over: branch pushed on its own, then `gh pr create`. PR: [#13 feat: verify the supplied examples independently](https://github.com/fokcep/sensortower-task/pull/13) (Closes #6). The PR states that the subagent review did not complete and asks for `/review 13` after the limit resets, and proposes the `config/ci.rb` step. `/feature` result: `RESULT state=pr-open pr=13`.
+
+Also noted for the #7 reconciliation: ai.md line 199 (ticket #1 section, already on main) contains an unredacted home-directory path. It sits inside the embedded `journal_check.sh` source; only command output had been redacted then.

@@ -16,6 +16,7 @@ request → routes → controller (thin) → model (validations, scopes) → DB
 | View | `layouts/application`, mailer layouts, unused `pwa/*` | rendering (ERB + Turbo) | query the DB, contain conditionals beyond presentation |
 | Stimulus | `hello_controller.js` (generator sample) | client-side behaviour | fetch data the server should render |
 | Rake task | `reviews:import` in `lib/tasks/reviews.rake` | ENV (`FILE`, `REPLACE`), printed output, exit status | contain import or validation logic (that lives in `ReviewImport` / `ReviewSnapshot`) |
+| Verifier | `scripts/verify_examples.py`, `scripts/test_verify_examples.py` (Python stdlib) | an independent re-implementation of the contract over the raw JSON, compared with the running API | import or share app code or queries (that would defeat the independence) |
 | Job / Mailer | `ApplicationJob`, `ApplicationMailer` (default async adapter, no queue backend) | work outside the request | be added without a ticket naming the need |
 | (later) Service object | none | one multi-model operation | be introduced before the same logic appears twice |
 
