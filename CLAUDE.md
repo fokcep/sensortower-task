@@ -4,7 +4,7 @@ This file is the contract between the team and any AI agent working in this repo
 
 ## What this app is
 Review Performance Metrics (`module SensortowerTask`): an app analyst measures the share of app-store reviews mentioning a keyword for one app and an inclusive date range. Built ticket by ticket (issues #1–#7, see SENSORTOWER_BACKLOG.md and TICKET_PROMPTS.md).
-Exists: review storage and text normalization (`ReviewDataset`, `Review`, `ReviewTextNormalizer`; data model in docs/ARCHITECTURE.md) and the `reviews:import` task (`ReviewSnapshot`, `ReviewImport`). Planned, not built yet: `GET /api/v1/keyword-density`, the Wilson interval, the Python verifier. Only the `/up` route exists; no `root`.
+Exists: review storage and text normalization (`ReviewDataset`, `Review`, `ReviewTextNormalizer`; data model in docs/ARCHITECTURE.md), the `reviews:import` task (`ReviewSnapshot`, `ReviewImport`) and `GET /api/v1/keyword-density` (`Api::V1::KeywordDensitiesController`, `KeywordDensityParams`, `KeywordDensity`). Planned, not built yet: the Wilson interval, the Python verifier. No `root` route.
 Not here: auth (bcrypt commented out), Active Storage, Action Text/Mailbox, Action Cable, background queue (no Solid*), Tailwind.
 Stack: SQLite in `storage/*.sqlite3`, Propshaft, importmap, Turbo + Stimulus, Puma. Remote: GitHub `origin`, so tickets are issues.
 
