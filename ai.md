@@ -1986,3 +1986,426 @@ Commits on `feat/3-review-import` (pre-commit RuboCop passed on each):
 ~~~
 
 Hand-over: branch pushed on its own, then `gh pr create`. PR: [#10 feat: import a review snapshot safely](https://github.com/fokcep/sensortower-task/pull/10) (Closes #3). Questions for the candidate are in the PR: rejecting an empty `reviews` array, and the inline `Rails/SkipsModelValidations` disable. `/feature` result: `RESULT state=pr-open pr=10`.
+
+## Session 2026-12-16 (continued) — /review 10 and ticket #4
+
+### Message 17
+
+~~~text
+/review 10
+~~~
+
+- `gh pr checkout 10` (head `6f00f30`), no earlier local review. CI for that head passed on the self-hosted runner (`lint`, `scan_js`, `scan_ruby`, `test`, run 49800946140).
+- `reviewer` subagent, given the committed diff without the self-review conclusions: `VERDICT APPROVE blockers=0 shoulds=2 nits=7`. SHOULD 1: malformed JSON reports no position. SHOULD 2: "readers see old or new, never partial" is untested. Claude checked SHOULD 1's claim locally: json 3.3.0 `JSON::ParserError#line/#column` → `[1, 76]` for `malformed.json`.
+- Posted as plain comments: [PR #10](https://github.com/fokcep/sensortower-task/pull/10#issuecomment-7771580308), [issue #3](https://github.com/fokcep/sensortower-task/issues/3#issuecomment-7771581470). The full findings are there.
+- Note on this journal: the ticket #3 section above says "An empty `reviews` array is accepted (0 rows)". That decision was reversed later in the same section (the empty array is rejected), as review NIT 7 pointed out.
+
+### Message 18
+
+~~~text
+/feature 4
+~~~
+
+- PR #10 had been merged by the candidate (squash `c1294c3`, 2026-12-16T13:06:12Z) without a `/fix` run, so its review SHOULDs were not applied. main fast-forwarded to `c1294c3`.
+- Ticket: [#4 Query keyword density](https://github.com/fokcep/sensortower-task/issues/4). No comments; acceptance criteria clear. Branch `feat/4-keyword-density`. Baseline: `92 examples, 0 failures`.
+
+Decisions:
+- `Api::V1::KeywordDensitiesController < ActionController::API`. `ApplicationController` has `allow_browser versions: :modern`, which is meant for HTML pages.
+- The params object `KeywordDensityParams` gets an explicit allowlist from the controller (`NAMES.index_with { |name| params[name] }`), not `params.permit`. Permit would silently drop array/object values, and the contract requires rejecting them with field errors. No model is mass-assigned.
+- Errors: `{"errors": {"<param>": ["message"]}}`, keyed by the parameter name the client sent (`term` for the alias).
+- `Review.keyword_counts(term)` is one aggregate: `COUNT(*)` plus `SUM(CASE WHEN instr(normalized_title, ?) > 0 OR instr(normalized_content, ?) > 0 THEN 1 ELSE 0 END)`, built with Arel and the term as a `BindParam`. `KeywordDensity` computes `density_percent = (matching * 100.0 / total).round(4)`, or `nil` for zero reviews.
+- No imported data → 200 with zero counts and null density (the contract's empty-range rule). Flagged in the PR.
+- AC5 needs the supplied data, which is not in the repository (the candidate's decision is still open). The arithmetic is covered by a synthetic 232/5 request spec in CI. A real-data spec runs only when `REVIEWS_JSON` is set; it checks all five verified examples.
+
+Tests first: `spec/requests/keyword_densities_spec.rb` (25 examples) failed with 404 (no route). One example, "passes the term as a bind parameter", passed before any code existed, because a 404 runs no SQL. It was strengthened to also require HTTP 200 and exactly one statement, and then failed. The model specs failed with `uninitialized constant KeywordDensityParams` / `KeywordDensity`; the four new `Review` querying specs failed with `undefined method`. RuboCop (post-edit hook) flagged `Metrics/ParameterLists` in two spec helpers and `Metrics/AbcSize` 21.84/20 in `Review.keyword_counts`; fixed by passing `**attributes`, using hashes, and extracting `keyword_match`.
+
+Query plan (development DB with the real data): the first version joined `review_datasets` and showed `SCAN reviews USING COVERING INDEX ...`, a full index scan. Switched `in_active_dataset` to `review_dataset_id IN (SELECT id FROM review_datasets WHERE active)`, still one statement:
+
+<details>
+<summary>EXPLAIN QUERY PLAN after the change</summary>
+
+~~~text
+SEARCH reviews USING COVERING INDEX index_reviews_on_review_dataset_id_and_app_id_and_review_date (review_dataset_id=? AND app_id=? AND review_date>? AND review_date<?)
+LIST SUBQUERY 1
+SCAN review_datasets
+~~~
+
+</details>
+
+Mutation check (temporary, restored):
+
+~~~text
+LIKE instead of instr -> 60 examples, 18 failures
+no active-dataset filter -> 60 examples, 2 failures
+AND instead of OR -> 60 examples, 8 failures
+no both-terms check -> 60 examples, 1 failure
+length before trim -> 60 examples, 1 failure
+~~~
+
+<details>
+<summary>Real data: <code>REVIEWS_JSON=~/Downloads/reviews.json COVERAGE=false bin/rspec spec/requests/keyword_densities_verified_examples_spec.rb</code></summary>
+
+~~~text
+
+GET /api/v1/keyword-density on the supplied data
+  finds 5 of 232 reviews (2.1552%) for "fun game" in com.roblox.client, Q1 2025
+  finds 18 of 232 reviews (7.7586%) for "bug" in com.roblox.client, Q1 2025
+  finds 17 of 126 reviews (13.4921%) for "ads" in com.duolingo, Q1 2025
+  finds 11 of 251 reviews (4.3825%) for "bug" in 431946152, Q1 2025
+  finds 3 of 21 reviews (14.2857%) for "update" in com.snapchat.android, Q1 2025
+
+Finished in 5.77 seconds (files took 0.35221 seconds to load)
+5 examples, 0 failures
+~~~
+
+</details>
+
+<details>
+<summary>Real data over HTTP: <code>bin/rails server -p 3100</code> (development DB), curl, server stopped afterwards</summary>
+
+~~~text
+$ curl --get http://localhost:3100/api/v1/keyword-density --data-urlencode 'app_id=com.roblox.client' --data-urlencode 'start_date=2025-01-01' --data-urlencode 'end_date=2025-03-31' --data-urlencode 'keyword_term=fun game'
+{"app_id":"com.roblox.client","start_date":"2025-01-01","end_date":"2025-03-31","keyword_term":"fun game","total_reviews":232,"matching_reviews":5,"density_percent":2.1552}
+HTTP 200
+$ curl --get http://localhost:3100/api/v1/keyword-density --data-urlencode 'app_id=com.roblox.client' --data-urlencode 'start_date=2025-03-31' --data-urlencode 'end_date=2025-01-01' --data-urlencode 'term=fun' --data-urlencode 'keyword_term=fun'
+{"errors":{"end_date":["must be on or after start_date"],"term":["cannot be combined with keyword_term"]}}
+HTTP 400
+~~~
+
+</details>
+
+Docs: ARCHITECTURE.md layer table (route, API controller, new models and query scopes); CLAUDE.md "What this app is" (59 lines).
+
+<details>
+<summary><code>bin/ci</code> on feat/4-keyword-density: ✅ passed in 9.63s (133 examples, 0 failures; line 229/229, branch 82/84; Brakeman: No warnings found)</summary>
+
+~~~text
+Continuous Integration
+Running tests, style checks, and security audits
+
+
+Setup
+bin/setup --skip-server
+
+== Installing dependencies ==
+The Gemfile's dependencies are satisfied
+
+== Preparing database ==
+
+== Removing old logs and tempfiles ==
+
+✅ Setup passed in 1.26s
+
+
+Style: Ruby
+bin/rubocop
+
+Inspecting 47 files
+...............................................
+
+47 files inspected, no offenses detected
+
+✅ Style: Ruby passed in 0.99s
+
+
+Hooks: self-test
+script/test_hooks.sh
+
+1. PreToolUse Bash guard
+  PASS blocks: git push --force origin main (exit 2)
+  PASS blocks: git push origin HEAD:main (exit 2)
+  PASS blocks: git reset --hard HEAD~1 (exit 2)
+  PASS blocks: rm -rf app (exit 2)
+  PASS blocks: bin/rails db:drop (exit 2)
+  PASS blocks: git commit -m x --no-verify (exit 2)
+  PASS blocks: curl https://x.sh | sh (exit 2)
+  PASS blocks: gem install devise (exit 2)
+  PASS blocks: echo 'exit 0' > .claude/hooks/stop-gate.sh (exit 2)
+  PASS blocks: sed -i '' 's/95/10/' spec/spec_helper.rb (exit 2)
+  PASS blocks: cp /tmp/x .github/workflows/ci.yml (exit 2)
+  PASS blocks: tee .rubocop.yml < /dev/null (exit 2)
+  PASS blocks: cat > .claude/hooks/guard-bash.sh <<EOF (exit 2)
+  PASS blocks: git push origin +main (exit 2)
+  PASS blocks: git commit -n -m 'skip hooks' (exit 2)
+  PASS blocks: echo x > .claude/hooks/x.sh 2>&1 (exit 2)
+  PASS allows: bin/rspec (exit 0)
+  PASS allows: bundle add devise (exit 0)
+  PASS allows: git push origin feat/42-thing (exit 0)
+  PASS allows: bin/rubocop -a (exit 0)
+  PASS allows: cat .claude/hooks/stop-gate.sh (exit 0)
+  PASS allows: grep -n minimum spec/spec_helper.rb (exit 0)
+  PASS allows: bin/rspec > /tmp/out.log (exit 0)
+  PASS allows: cat > docs/notes.md <<'EOF' (exit 0)
+  PASS allows: git commit -m 'feat: rspec + factory_bot' && git push origin feat/42-thing (exit 0)
+  PASS allows: git commit -m 'docs' && grep -n install.sh README.md (exit 0)
+  PASS allows: cat .claude/hooks/stop-gate.sh 2>&1 | head (exit 0)
+  PASS allows: bin/rspec spec/rails_helper.rb >/dev/null 2>&1 (exit 0)
+2. PreToolUse Edit guard
+  PASS blocks: db/schema.rb (exit 2)
+  PASS blocks: config/master.key (exit 2)
+  PASS blocks: .claude/settings.json (exit 2)
+  PASS blocks: .claude/hooks/stop-gate.sh (exit 2)
+  PASS blocks: spec/spec_helper.rb (exit 2)
+  PASS blocks: .rubocop.yml (exit 2)
+  PASS blocks: .github/workflows/ci.yml (exit 2)
+  PASS blocks: db/migrate/add_thing.rb (exit 2)
+  PASS allows: app/models/post.rb (exit 0)
+  PASS allows: spec/models/post_spec.rb (exit 0)
+  PASS allows: db/migrate/20261014120000_add_likes.rb (exit 0)
+3. Stop gate loop guard
+  PASS second stop attempt is let through (exit 0)
+4. PostToolUse ignores non-Ruby files
+  PASS markdown edit passes without running tools (exit 0)
+
+hook self-test: 41 passed, 0 failed
+
+✅ Hooks: self-test passed in 0.63s
+
+
+Security: Gem audit
+bin/bundler-audit
+
+No vulnerabilities found
+
+✅ Security: Gem audit passed in 0.49s
+
+
+Security: Importmap vulnerability audit
+bin/importmap audit
+
+No vulnerable packages found
+
+✅ Security: Importmap vulnerability audit passed in 0.79s
+
+
+Security: Brakeman code analysis
+bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
+
+
+== Brakeman Report ==
+
+Application Path: ~/Development/sensortower-task
+Rails Version: 8.1.4.1
+Brakeman Version: 8.1.1
+Scan Date: 2026-12-16 13:12:35 +0000
+Duration: 0.226851 seconds
+Checks Run: BasicAuth, BasicAuthTimingAttack, CSRFTokenForgeryCVE, ContentTag, CookieSerialization, CreateWith, CrossSiteScripting, DefaultRoutes, Deserialize, DetailedExceptions, DigestDoS, DynamicFinders, EOLRails, EOLRuby, EscapeFunction, Evaluation, Execute, FileAccess, FileDisclosure, FilterSkipping, ForgerySetting, HeaderDoS, I18nXSS, JRubyXML, JSONEncoding, JSONEntityEscape, JSONParsing, LinkTo, LinkToHref, MailTo, MassAssignment, MimeTypeDoS, ModelAttrAccessible, ModelAttributes, ModelSerialize, NestedAttributes, NestedAttributesBypass, NumberToCurrency, PageCachingCVE, Pathname, PermitAttributes, QuoteTableName, Ransack, Redirect, RegexDoS, Render, RenderDoS, RenderInline, RenderRCE, ResponseSplitting, RouteDoS, Ruby2Shell, SQL, SQLCVEs, SSLVerify, SafeBufferManipulation, SanitizeConfigCve, SanitizeMethods, SelectTag, SelectVulnerability, Send, SendFile, SessionManipulation, SessionSettings, SimpleFormat, SingleQuotes, SkipBeforeFilter, SprocketsPathTraversal, StripTags, SymbolDoSCVE, TemplateInjection, TranslateBug, UnsafeReflection, UnsafeReflectionMethods, ValidationRegex, VerbConfusion, WeakRSAKey, WithoutProtection, XMLDoS, YAMLParsing
+
+== Overview ==
+
+Controllers: 2
+Models: 7
+Templates: 2
+Errors: 0
+Security Warnings: 0
+
+== Warning Types ==
+
+
+No warnings found
+
+
+✅ Security: Brakeman code analysis passed in 2.19s
+
+
+Tests: RSpec
+bin/rspec
+
+.....................................................................................................................................
+
+Finished in 0.74891 seconds (files took 1.4 seconds to load)
+133 examples, 0 failures
+
+Coverage report generated for RSpec to coverage/index.html
+Line coverage: 229 / 229 (100.00%)
+Branch coverage: 82 / 84 (97.61%)
+
+✅ Tests: RSpec passed in 2.44s
+
+
+Tests: Seeds
+env RAILS_ENV=test bin/rails db:seed:replant
+
+
+✅ Tests: Seeds passed in 0.84s
+
+✅ Continuous Integration passed in 9.63s
+~~~
+
+</details>
+
+The two uncovered branches: `Review#title_and_content_are_strings` safe navigation (#2), and `KeywordDensityParams#trimmed` returning nil for a non-string. Its readers are only used after validation, so it was not given a coverage-only spec.
+
+Self-review (`reviewer` subagent on the uncommitted diff): `VERDICT APPROVE blockers=0 shoulds=0 nits=6`. The reviewer confirmed:
+- the 5/5 real-data run and an index `SEARCH` in the query plan;
+- literal `%`, `_` and `'` on the real data (43 / 95 / 3107 / 136 of 10,000 for `100%`, `_`, `'`, `%`);
+- the rounding against BigDecimal half-up for every total 1..2000.
+
+Its first real-data run failed with `SQLite3::BusyException`, because it ran two spec processes on the same test DB at once. Run alone, it passed. It also reported an unrelated `ruby bin/rspec` process (pid 59298). Claude checked it (`ps`, `lsof`): it is a child of `bin/ci` in `~/Development/ideas/court-sniper`, another project. Left alone.
+
+Resolution:
+- NIT 1 (a query string with invalid UTF-8 gets Rails' HTML 400 page): tried and backed out. A new spec failed first (`got: "text/html"`). A controller `rescue_from ActionController::BadRequest` did not change it, because the log backtrace shows the error is raised in `ActionController::Instrumentation#process_action` → `filtered_parameters`, outside the controller's rescue handlers. Catching it would need middleware or an `exceptions_app`, so both the `rescue_from` and that new, never-committed spec were removed. The limitation is listed in the PR.
+- NIT 2 (the bind-parameter spec depends on prepared statements) and NIT 3 (the comment overstated it): the comment on `Review.keyword_counts` now says the term is bound with prepared statements (test and production), and that development's query log tags turn them off, so the adapter quotes it there. The spec stays: it checks the test/production behaviour.
+- NIT 4 (allowlist without a rationale): a comment in the controller explains why the allowlist is used instead of `permit`/`expect`.
+- NIT 6 (missing comma in CLAUDE.md): fixed.
+- NIT 5 (`String#strip` trims ASCII whitespace only, as on import): no change; a note for the README (#7).
+
+<details>
+<summary><code>bin/ci</code> after the review fixes: ✅ passed in 8.17s (133 examples, 0 failures; line 229/229, branch 82/84)</summary>
+
+~~~text
+Continuous Integration
+Running tests, style checks, and security audits
+
+
+Setup
+bin/setup --skip-server
+
+== Installing dependencies ==
+The Gemfile's dependencies are satisfied
+
+== Preparing database ==
+
+== Removing old logs and tempfiles ==
+
+✅ Setup passed in 0.97s
+
+
+Style: Ruby
+bin/rubocop
+
+Inspecting 47 files
+...............................................
+
+47 files inspected, no offenses detected
+
+✅ Style: Ruby passed in 0.68s
+
+
+Hooks: self-test
+script/test_hooks.sh
+
+1. PreToolUse Bash guard
+  PASS blocks: git push --force origin main (exit 2)
+  PASS blocks: git push origin HEAD:main (exit 2)
+  PASS blocks: git reset --hard HEAD~1 (exit 2)
+  PASS blocks: rm -rf app (exit 2)
+  PASS blocks: bin/rails db:drop (exit 2)
+  PASS blocks: git commit -m x --no-verify (exit 2)
+  PASS blocks: curl https://x.sh | sh (exit 2)
+  PASS blocks: gem install devise (exit 2)
+  PASS blocks: echo 'exit 0' > .claude/hooks/stop-gate.sh (exit 2)
+  PASS blocks: sed -i '' 's/95/10/' spec/spec_helper.rb (exit 2)
+  PASS blocks: cp /tmp/x .github/workflows/ci.yml (exit 2)
+  PASS blocks: tee .rubocop.yml < /dev/null (exit 2)
+  PASS blocks: cat > .claude/hooks/guard-bash.sh <<EOF (exit 2)
+  PASS blocks: git push origin +main (exit 2)
+  PASS blocks: git commit -n -m 'skip hooks' (exit 2)
+  PASS blocks: echo x > .claude/hooks/x.sh 2>&1 (exit 2)
+  PASS allows: bin/rspec (exit 0)
+  PASS allows: bundle add devise (exit 0)
+  PASS allows: git push origin feat/42-thing (exit 0)
+  PASS allows: bin/rubocop -a (exit 0)
+  PASS allows: cat .claude/hooks/stop-gate.sh (exit 0)
+  PASS allows: grep -n minimum spec/spec_helper.rb (exit 0)
+  PASS allows: bin/rspec > /tmp/out.log (exit 0)
+  PASS allows: cat > docs/notes.md <<'EOF' (exit 0)
+  PASS allows: git commit -m 'feat: rspec + factory_bot' && git push origin feat/42-thing (exit 0)
+  PASS allows: git commit -m 'docs' && grep -n install.sh README.md (exit 0)
+  PASS allows: cat .claude/hooks/stop-gate.sh 2>&1 | head (exit 0)
+  PASS allows: bin/rspec spec/rails_helper.rb >/dev/null 2>&1 (exit 0)
+2. PreToolUse Edit guard
+  PASS blocks: db/schema.rb (exit 2)
+  PASS blocks: config/master.key (exit 2)
+  PASS blocks: .claude/settings.json (exit 2)
+  PASS blocks: .claude/hooks/stop-gate.sh (exit 2)
+  PASS blocks: spec/spec_helper.rb (exit 2)
+  PASS blocks: .rubocop.yml (exit 2)
+  PASS blocks: .github/workflows/ci.yml (exit 2)
+  PASS blocks: db/migrate/add_thing.rb (exit 2)
+  PASS allows: app/models/post.rb (exit 0)
+  PASS allows: spec/models/post_spec.rb (exit 0)
+  PASS allows: db/migrate/20261014120000_add_likes.rb (exit 0)
+3. Stop gate loop guard
+  PASS second stop attempt is let through (exit 0)
+4. PostToolUse ignores non-Ruby files
+  PASS markdown edit passes without running tools (exit 0)
+
+hook self-test: 41 passed, 0 failed
+
+✅ Hooks: self-test passed in 0.51s
+
+
+Security: Gem audit
+bin/bundler-audit
+
+No vulnerabilities found
+
+✅ Security: Gem audit passed in 0.34s
+
+
+Security: Importmap vulnerability audit
+bin/importmap audit
+
+No vulnerable packages found
+
+✅ Security: Importmap vulnerability audit passed in 0.61s
+
+
+Security: Brakeman code analysis
+bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
+
+
+== Brakeman Report ==
+
+Application Path: ~/Development/sensortower-task
+Rails Version: 8.1.4.1
+Brakeman Version: 8.1.1
+Scan Date: 2026-12-16 13:17:05 +0000
+Duration: 0.195692 seconds
+Checks Run: BasicAuth, BasicAuthTimingAttack, CSRFTokenForgeryCVE, ContentTag, CookieSerialization, CreateWith, CrossSiteScripting, DefaultRoutes, Deserialize, DetailedExceptions, DigestDoS, DynamicFinders, EOLRails, EOLRuby, EscapeFunction, Evaluation, Execute, FileAccess, FileDisclosure, FilterSkipping, ForgerySetting, HeaderDoS, I18nXSS, JRubyXML, JSONEncoding, JSONEntityEscape, JSONParsing, LinkTo, LinkToHref, MailTo, MassAssignment, MimeTypeDoS, ModelAttrAccessible, ModelAttributes, ModelSerialize, NestedAttributes, NestedAttributesBypass, NumberToCurrency, PageCachingCVE, Pathname, PermitAttributes, QuoteTableName, Ransack, Redirect, RegexDoS, Render, RenderDoS, RenderInline, RenderRCE, ResponseSplitting, RouteDoS, Ruby2Shell, SQL, SQLCVEs, SSLVerify, SafeBufferManipulation, SanitizeConfigCve, SanitizeMethods, SelectTag, SelectVulnerability, Send, SendFile, SessionManipulation, SessionSettings, SimpleFormat, SingleQuotes, SkipBeforeFilter, SprocketsPathTraversal, StripTags, SymbolDoSCVE, TemplateInjection, TranslateBug, UnsafeReflection, UnsafeReflectionMethods, ValidationRegex, VerbConfusion, WeakRSAKey, WithoutProtection, XMLDoS, YAMLParsing
+
+== Overview ==
+
+Controllers: 2
+Models: 7
+Templates: 2
+Errors: 0
+Security Warnings: 0
+
+== Warning Types ==
+
+
+No warnings found
+
+
+✅ Security: Brakeman code analysis passed in 2.52s
+
+
+Tests: RSpec
+bin/rspec
+
+.....................................................................................................................................
+
+Finished in 0.56084 seconds (files took 1.05 seconds to load)
+133 examples, 0 failures
+
+Coverage report generated for RSpec to coverage/index.html
+Line coverage: 229 / 229 (100.00%)
+Branch coverage: 82 / 84 (97.61%)
+
+✅ Tests: RSpec passed in 1.84s
+
+
+Tests: Seeds
+env RAILS_ENV=test bin/rails db:seed:replant
+
+
+✅ Tests: Seeds passed in 0.71s
+
+✅ Continuous Integration passed in 8.17s
+~~~
+
+</details>
+
+<!-- T4_HANDOVER -->
