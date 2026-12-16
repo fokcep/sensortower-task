@@ -1,0 +1,6 @@
+{"reviews": [
+  {"app_id": "com.example.app", "date": "2025-01-01", "country": "US", "rating": 5, "title": "ok", "content": "valid row"},
+  {"app_id": 0, "date": "2025-02-30", "country": "USA", "rating": 6, "title": 42, "content": "PRIVATE-REVIEW-BODY"},
+  "not an object",
+  {"app_id": "com.example.app", "date": "2025-01-01", "country": "US", "rating": "5", "content": ["PRIVATE-REVIEW-BODY"]}
+]}

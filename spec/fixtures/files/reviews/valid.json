@@ -1,0 +1,7 @@
+{"reviews": [
+  {"app_id": "com.example.app", "date": "2025-01-01", "country": "us", "rating": 5, "title": "Fun &amp; Games", "content": "A  FUN game"},
+  {"app_id": 431946152, "date": "2025-01-31", "country": "GB", "rating": 1, "title": "", "content": "Too many bugs"},
+  {"app_id": 431946152, "date": "2025-01-31", "country": "GB", "rating": 1, "title": "", "content": "Too many bugs"},
+  {"app_id": " com.example.app ", "date": "2025-02-28", "country": "CA", "rating": 3, "title": null, "content": "It&#39;s ok"},
+  {"app_id": "com.example.app", "date": "2025-03-01", "country": "AU", "rating": 4, "content": "No title key"}
+]}
