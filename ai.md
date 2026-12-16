@@ -469,7 +469,12 @@ Self-review (`reviewer` subagent on the uncommitted diff): `VERDICT APPROVE bloc
 
 After these fixes, `bin/ci` was rerun (documentation changed only). Every step passed: Setup, Style: Ruby, Hooks: self-test, Gem audit, Importmap audit, Brakeman, RSpec, Seeds; `✅ Continuous Integration passed in 7.39s`. Only the step status lines were kept from this rerun; the full output of the first run is above. `journal_check.sh`: 6 passed.
 
-<!-- HANDOVER -->
+Hand-over:
+
+- Commits on `feat/1-ai-journal`: `6fbe159 chore: tell future sessions to keep the ai.md journal`, `2a90979 chore: reconcile ai.md journal for sessions so far`, and this hand-over note.
+- The first push attempt was blocked by `.claude/hooks/guard-bash.sh` ("never push to main directly"). That command chained `git push -u origin feat/1-ai-journal` with `gh pr create --base main …`, and the guard matched `push` and `main` together. The push of the feature branch was then run on its own (`* [new branch] feat/1-ai-journal -> feat/1-ai-journal`), followed by `gh pr create` in a separate command. main was not pushed by Claude.
+- PR: [#8 chore: establish the AI and development journal](https://github.com/fokcep/sensortower-task/pull/8) (Closes #1). The PR body states the test deviation (no committed spec; acceptance checked by `journal_check.sh`).
+- `/feature` result: `RESULT state=pr-open pr=8`. Human review and merge are pending.
 
 ## Missing records (as of 2026-12-16, ticket #1)
 
