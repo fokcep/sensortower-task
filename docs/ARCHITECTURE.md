@@ -12,9 +12,10 @@ request → routes → controller (thin) → model (validations, scopes) → DB
 |---|---|---|---|
 | Routes | `/up` health check only, no `root` | URL → resource mapping, RESTful resources | custom verbs (add a resource instead) |
 | Controller | `ApplicationController` only | HTTP: params, status codes, redirects, flash | build queries, contain business rules, call external services |
-| Model | `ReviewDataset`, `Review`, `ReviewTextNormalizer` (plain module: the matching form of review text) | validations, named scopes, domain constants | callbacks with side effects on other models or external services |
+| Model | `ReviewDataset`, `Review`, `ReviewTextNormalizer` (plain module: the matching form of review text), `ReviewSnapshot` (parses and validates the source JSON), `ReviewImport` (the focused importer: digest, replace gate, one transaction) | validations, named scopes, domain constants | callbacks with side effects on other models or external services |
 | View | `layouts/application`, mailer layouts, unused `pwa/*` | rendering (ERB + Turbo) | query the DB, contain conditionals beyond presentation |
 | Stimulus | `hello_controller.js` (generator sample) | client-side behaviour | fetch data the server should render |
+| Rake task | `reviews:import` in `lib/tasks/reviews.rake` | ENV (`FILE`, `REPLACE`), printed output, exit status | contain import or validation logic (that lives in `ReviewImport` / `ReviewSnapshot`) |
 | Job / Mailer | `ApplicationJob`, `ApplicationMailer` (default async adapter, no queue backend) | work outside the request | be added without a ticket naming the need |
 | (later) Service object | none | one multi-model operation | be introduced before the same logic appears twice |
 
