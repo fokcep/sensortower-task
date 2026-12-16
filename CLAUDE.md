@@ -52,5 +52,8 @@ Work is a ticket with acceptance criteria. With a GitHub remote it is an issue l
 - Commits: conventional (`feat:`, `fix:`, `test:`, `refactor:`, `chore:`), one logical change per commit, `Refs #<issue>`.
 - Prefer boring Rails: no new abstractions (service objects, decorators) until the same logic appears in two places.
 
+## Journal (ai.md) – every session, every ticket
+`ai.md` is the canonical AI and development journal. Append, never rewrite earlier records. Per session: the user's prompts and follow-ups verbatim, commands run with their full relevant output (long output in `<details>`), failures and fixes, decisions with reasons, ticket/PR/review references. Redact secrets and private review text. Never invent history: if output or a session is not visible to you, list it under "Missing records" for the candidate to supply. Never write the candidate's personal AI-usage reflection.
+
 ## When unsure
 Ask in the issue or PR. A short question beats a confident wrong implementation.

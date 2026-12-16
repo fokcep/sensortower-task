@@ -7,7 +7,7 @@ on:
 
 jobs:
   scan_ruby:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, macOS, sensortower]
 
     steps:
       - name: Checkout code
@@ -17,6 +17,7 @@ jobs:
         uses: ruby/setup-ruby@v1
         with:
           bundler-cache: true
+          self-hosted: true   # Ruby from the runner tool cache (built by setup-runner.sh)
 
       - name: Scan for common Rails security vulnerabilities using static analysis
         run: bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error   # same flags as config/ci.rb
@@ -25,7 +26,7 @@ jobs:
         run: bin/bundler-audit
       
   scan_js:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, macOS, sensortower]
 
     steps:
       - name: Checkout code
@@ -35,12 +36,13 @@ jobs:
         uses: ruby/setup-ruby@v1
         with:
           bundler-cache: true
+          self-hosted: true   # Ruby from the runner tool cache (built by setup-runner.sh)
 
       - name: Scan for security vulnerabilities in JavaScript dependencies
         run: bin/importmap audit
 
   lint:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, macOS, sensortower]
     env:
       RUBOCOP_CACHE_ROOT: tmp/rubocop
     steps:
@@ -51,6 +53,7 @@ jobs:
         uses: ruby/setup-ruby@v1
         with:
           bundler-cache: true
+          self-hosted: true   # Ruby from the runner tool cache (built by setup-runner.sh)
 
       - name: Prepare RuboCop cache
         uses: actions/cache@v6
@@ -69,7 +72,7 @@ jobs:
         run: script/test_hooks.sh
 
   test:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, macOS, sensortower]
 
     # services:
     #  redis:
@@ -85,6 +88,7 @@ jobs:
         uses: ruby/setup-ruby@v1
         with:
           bundler-cache: true
+          self-hosted: true   # Ruby from the runner tool cache (built by setup-runner.sh)
 
       - name: Run tests
         env:
