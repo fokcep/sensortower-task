@@ -9,4 +9,7 @@ class ReviewDataset < ApplicationRecord
   validates :row_count, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
   validates :active, inclusion: { in: [ true, false ] }
   validates :active, uniqueness: true, if: :active?
+
+  # The dataset that imports replace and queries read; nil before the first import.
+  def self.current = find_by(active: true)
 end

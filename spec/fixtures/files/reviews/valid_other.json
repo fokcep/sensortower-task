@@ -1,0 +1,4 @@
+{"reviews": [
+  {"app_id": "com.other.app", "date": "2025-04-01", "country": "DE", "rating": 2, "title": "Meh", "content": "Crashes on start"},
+  {"app_id": "com.other.app", "date": "2025-04-02", "country": "FR", "rating": 5, "title": "Great", "content": "Works now"}
+]}
