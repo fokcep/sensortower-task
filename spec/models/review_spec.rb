@@ -143,4 +143,38 @@ RSpec.describe Review do
       expect { insert_raw(review_dataset: nil, review_dataset_id: 999_999) }.to raise_error(ActiveRecord::InvalidForeignKey)
     end
   end
+
+  describe "querying" do
+    let(:active) { create(:review_dataset, active: true) }
+
+    describe ".in_active_dataset" do
+      it "returns only reviews of the active dataset" do
+        kept = create(:review, review_dataset: active)
+        create(:review, review_dataset: create(:review_dataset, active: false))
+        expect(described_class.in_active_dataset).to eq([ kept ])
+      end
+    end
+
+    describe ".for_app_between" do
+      it "returns the app's reviews dated within the inclusive range" do
+        inside = [ "2025-01-01", "2025-01-31" ].map { |date| create(:review, app_id: "com.a", review_date: date) }
+        create(:review, app_id: "com.a", review_date: "2025-02-01")
+        create(:review, app_id: "com.b", review_date: "2025-01-15")
+        expect(described_class.for_app_between("com.a", Date.new(2025, 1, 1)..Date.new(2025, 1, 31))).to match_array(inside)
+      end
+    end
+
+    describe ".keyword_counts" do
+      it "returns the total and the number of reviews whose title or content contains the normalized term" do
+        create(:review, title: "Fun game", content: "fun game")
+        create(:review, title: "", content: "funny gameplay")
+        create(:review, title: "fun", content: "game")
+        expect(described_class.keyword_counts("fun game")).to eq([ 3, 1 ])
+      end
+
+      it "returns zero counts for an empty relation" do
+        expect(described_class.none.keyword_counts("fun")).to eq([ 0, 0 ])
+      end
+    end
+  end
 end

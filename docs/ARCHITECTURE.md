@@ -10,9 +10,9 @@ request → routes → controller (thin) → model (validations, scopes) → DB
 ```
 | Layer | Exists today | Owns | Must not |
 |---|---|---|---|
-| Routes | `/up` health check only, no `root` | URL → resource mapping, RESTful resources | custom verbs (add a resource instead) |
-| Controller | `ApplicationController` only | HTTP: params, status codes, redirects, flash | build queries, contain business rules, call external services |
-| Model | `ReviewDataset`, `Review`, `ReviewTextNormalizer` (plain module: the matching form of review text), `ReviewSnapshot` (parses and validates the source JSON), `ReviewImport` (the focused importer: digest, replace gate, one transaction) | validations, named scopes, domain constants | callbacks with side effects on other models or external services |
+| Routes | `/up` health check; `GET /api/v1/keyword-density` (JSON); no `root` | URL → resource mapping, RESTful resources | custom verbs (add a resource instead) |
+| Controller | `ApplicationController` (HTML, `allow_browser`); `Api::V1::KeywordDensitiesController < ActionController::API` | HTTP: params, status codes, redirects, flash | build queries, contain business rules, call external services |
+| Model | `ReviewDataset`, `Review`, `ReviewTextNormalizer` (plain module: the matching form of review text), `ReviewSnapshot` (parses and validates the source JSON), `ReviewImport` (the focused importer: digest, replace gate, one transaction), `KeywordDensityParams` (API params object), `KeywordDensity` (counts and density). Queries: `Review.in_active_dataset`, `.for_app_between`, `.keyword_counts` (one aggregate statement, term bound, literal `instr` on normalized text) | validations, named scopes, domain constants | callbacks with side effects on other models or external services |
 | View | `layouts/application`, mailer layouts, unused `pwa/*` | rendering (ERB + Turbo) | query the DB, contain conditionals beyond presentation |
 | Stimulus | `hello_controller.js` (generator sample) | client-side behaviour | fetch data the server should render |
 | Rake task | `reviews:import` in `lib/tasks/reviews.rake` | ENV (`FILE`, `REPLACE`), printed output, exit status | contain import or validation logic (that lives in `ReviewImport` / `ReviewSnapshot`) |
