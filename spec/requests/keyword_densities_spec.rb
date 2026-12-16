@@ -36,7 +36,8 @@ RSpec.describe "GET /api/v1/keyword-density" do
       expect(response).to have_http_status(:ok)
       expect(json).to eq(
         "app_id" => "com.roblox.client", "start_date" => "2025-01-01", "end_date" => "2025-03-31",
-        "keyword_term" => "Fun Game", "total_reviews" => 3, "matching_reviews" => 1, "density_percent" => 33.3333
+        "keyword_term" => "Fun Game", "total_reviews" => 3, "matching_reviews" => 1, "density_percent" => 33.3333,
+        "confidence_interval" => { "method" => "wilson", "level" => 0.95, "lower_percent" => 6.1492, "upper_percent" => 79.234 }
       )
     end
 
@@ -125,12 +126,15 @@ RSpec.describe "GET /api/v1/keyword-density" do
       get_density(valid_params)
       expect(response).to have_http_status(:ok)
       expect(json.values_at("total_reviews", "matching_reviews", "density_percent")).to eq([ 0, 0, nil ])
+      expect(json).to have_key("confidence_interval")
+      expect(json["confidence_interval"]).to be_nil
     end
 
     it "returns 0.0 when the range has reviews but none match" do
       add_review(content: "boring")
       get_density(valid_params)
       expect(json.values_at("total_reviews", "matching_reviews", "density_percent")).to eq([ 1, 0, 0.0 ])
+      expect(json["confidence_interval"].values_at("lower_percent", "upper_percent")).to eq([ 0.0, 79.3451 ])
     end
 
     it "returns zero counts when nothing has been imported" do
@@ -145,6 +149,7 @@ RSpec.describe "GET /api/v1/keyword-density" do
     227.times { add_review(content: "meh") }
     get_density(valid_params)
     expect(json.values_at("total_reviews", "matching_reviews", "density_percent")).to eq([ 232, 5, 2.1552 ])
+    expect(json["confidence_interval"]).to eq("method" => "wilson", "level" => 0.95, "lower_percent" => 0.924, "upper_percent" => 4.945)
   end
 
   describe "invalid requests" do

@@ -2420,3 +2420,403 @@ fb8c95f chore: journal /review 10 and ticket #4 work
 ~~~
 
 Hand-over: branch pushed on its own, then `gh pr create`. PR: [#11 feat: query keyword density](https://github.com/fokcep/sensortower-task/pull/11) (Closes #4). Questions for the candidate in the PR: behaviour with no imported data, HTTP 400 versus the controller rule's `:unprocessable_content`, and the parameter allowlist. `/feature` result: `RESULT state=pr-open pr=11`.
+
+## Session 2026-12-16 (continued) — ticket #5
+
+### Message 19
+
+~~~text
+/feature 5
+~~~
+
+- PR #11 had been merged by the candidate (squash `32b8215`, 2026-12-16T14:15:57Z), with no comments on it. main fast-forwarded to `32b8215`.
+- Ticket: [#5 Add a Wilson confidence interval](https://github.com/fokcep/sensortower-task/issues/5). No comments; acceptance criteria clear. Branch `feat/5-wilson-interval`. Baseline: `133 examples, 0 failures`.
+
+Reference values were computed independently before any code, with Python stdlib (`python3 -I`, same formula, z = 1.959963984540054):
+
+~~~text
+5 232 (0.924, 4.945, 0.00923990708986426, 0.049449768974332446)
+0 10 (0.0, 27.7533, 0.0, 0.2775327998628892)
+10 10 (72.2467, 100.0, 0.7224672001371107, 0.9999999999999999)
+1 2 (9.4531, 90.5469, 0.09453120573423074, 0.9054687942657693)
+0 1 (0.0, 79.3451, 0.0, 0.7934506856227626)
+1 1 (20.6549, 100.0, 0.20654931437723745, 1.0)
+3 21 (4.981, 34.6361, 0.04981012499725268, 0.34636060280620945)
+18 232 (4.9638, 11.9295, 0.04963790766098259, 0.11929531985515504)
+~~~
+
+A mistake that was caught: Claude first typed the 1-of-3 bounds into the request spec without computing them (6.1491 and 79.2311). The Python check gave 6.1492 and 79.234, and the spec was corrected before the code was written.
+
+Tests first: `wilson_interval_spec.rb` failed at load (`uninitialized constant WilsonInterval`). The `KeywordDensity` and request specs failed 5 of 31 (missing `confidence_interval`). The existing exact-match request spec ("returns the request fields, the counts and the density") gained the new key. That extends the contract and does not weaken the test.
+
+Implementation: `WilsonInterval` (Ruby `Math` only; bounds clamped to 0..1, then ×100 and rounded to 4 decimals). `KeywordDensity#confidence_interval` returns its hash, or nil for zero reviews, and is included in `#to_h`.
+
+Mutation check (temporary, restored):
+
+~~~text
+drop z^2/(4n^2) term -> 8 examples, 6 failures
+no clamp -> 8 examples, 0 failures
+z = 1.96 -> 8 examples, 3 failures
+~~~
+
+The clamp mutation survived. A search over 0/n and n/n for n ≤ 3000 found 732 raw bounds outside [0, 1] (e.g. 0/21 → -1.3877787807814457e-17, 16/16 → 1.0000000000000002). Rounding to four decimals already turns them into exactly 0.0 and 100.0 (Ruby prints `0.0`, not `-0.0`). So the clamp, which the ticket requires, has no visible effect at this precision. Those two cases are pinned in the spec. This is recorded as a known surviving mutation.
+
+README: a "Confidence interval for keyword density" section was added at the top (the binomial assumption, selection bias, correlated reviews, duplicates, matching rules; no claim that the data represents all users). The rest of the README is still the stock placeholder that #7 replaces. CLAUDE.md "What this app is" and Known debt, and the ARCHITECTURE.md model row, were updated.
+
+<details>
+<summary>Real data: <code>REVIEWS_JSON=~/Downloads/reviews.json COVERAGE=false bin/rspec spec/requests/keyword_densities_verified_examples_spec.rb</code></summary>
+
+~~~text
+
+GET /api/v1/keyword-density on the supplied data
+  finds 5 of 232 reviews (2.1552%) for "fun game" in com.roblox.client, Q1 2025
+  finds 18 of 232 reviews (7.7586%) for "bug" in com.roblox.client, Q1 2025
+  finds 17 of 126 reviews (13.4921%) for "ads" in com.duolingo, Q1 2025
+  finds 11 of 251 reviews (4.3825%) for "bug" in 431946152, Q1 2025
+  finds 3 of 21 reviews (14.2857%) for "update" in com.snapchat.android, Q1 2025
+  gives the documented Wilson interval for the Roblox example: 0.924% to 4.945%
+
+Finished in 6.87 seconds (files took 0.32526 seconds to load)
+6 examples, 0 failures
+~~~
+
+</details>
+
+<details>
+<summary><code>bin/ci</code> on feat/5-wilson-interval: ✅ passed in 7.49s (144 examples, 0 failures; line 253/253, branch 88/90; Brakeman: No warnings found)</summary>
+
+~~~text
+Continuous Integration
+Running tests, style checks, and security audits
+
+
+Setup
+bin/setup --skip-server
+
+== Installing dependencies ==
+The Gemfile's dependencies are satisfied
+
+== Preparing database ==
+
+== Removing old logs and tempfiles ==
+
+✅ Setup passed in 1.03s
+
+
+Style: Ruby
+bin/rubocop
+
+Inspecting 49 files
+.................................................
+
+49 files inspected, no offenses detected
+
+✅ Style: Ruby passed in 0.74s
+
+
+Hooks: self-test
+script/test_hooks.sh
+
+1. PreToolUse Bash guard
+  PASS blocks: git push --force origin main (exit 2)
+  PASS blocks: git push origin HEAD:main (exit 2)
+  PASS blocks: git reset --hard HEAD~1 (exit 2)
+  PASS blocks: rm -rf app (exit 2)
+  PASS blocks: bin/rails db:drop (exit 2)
+  PASS blocks: git commit -m x --no-verify (exit 2)
+  PASS blocks: curl https://x.sh | sh (exit 2)
+  PASS blocks: gem install devise (exit 2)
+  PASS blocks: echo 'exit 0' > .claude/hooks/stop-gate.sh (exit 2)
+  PASS blocks: sed -i '' 's/95/10/' spec/spec_helper.rb (exit 2)
+  PASS blocks: cp /tmp/x .github/workflows/ci.yml (exit 2)
+  PASS blocks: tee .rubocop.yml < /dev/null (exit 2)
+  PASS blocks: cat > .claude/hooks/guard-bash.sh <<EOF (exit 2)
+  PASS blocks: git push origin +main (exit 2)
+  PASS blocks: git commit -n -m 'skip hooks' (exit 2)
+  PASS blocks: echo x > .claude/hooks/x.sh 2>&1 (exit 2)
+  PASS allows: bin/rspec (exit 0)
+  PASS allows: bundle add devise (exit 0)
+  PASS allows: git push origin feat/42-thing (exit 0)
+  PASS allows: bin/rubocop -a (exit 0)
+  PASS allows: cat .claude/hooks/stop-gate.sh (exit 0)
+  PASS allows: grep -n minimum spec/spec_helper.rb (exit 0)
+  PASS allows: bin/rspec > /tmp/out.log (exit 0)
+  PASS allows: cat > docs/notes.md <<'EOF' (exit 0)
+  PASS allows: git commit -m 'feat: rspec + factory_bot' && git push origin feat/42-thing (exit 0)
+  PASS allows: git commit -m 'docs' && grep -n install.sh README.md (exit 0)
+  PASS allows: cat .claude/hooks/stop-gate.sh 2>&1 | head (exit 0)
+  PASS allows: bin/rspec spec/rails_helper.rb >/dev/null 2>&1 (exit 0)
+2. PreToolUse Edit guard
+  PASS blocks: db/schema.rb (exit 2)
+  PASS blocks: config/master.key (exit 2)
+  PASS blocks: .claude/settings.json (exit 2)
+  PASS blocks: .claude/hooks/stop-gate.sh (exit 2)
+  PASS blocks: spec/spec_helper.rb (exit 2)
+  PASS blocks: .rubocop.yml (exit 2)
+  PASS blocks: .github/workflows/ci.yml (exit 2)
+  PASS blocks: db/migrate/add_thing.rb (exit 2)
+  PASS allows: app/models/post.rb (exit 0)
+  PASS allows: spec/models/post_spec.rb (exit 0)
+  PASS allows: db/migrate/20261014120000_add_likes.rb (exit 0)
+3. Stop gate loop guard
+  PASS second stop attempt is let through (exit 0)
+4. PostToolUse ignores non-Ruby files
+  PASS markdown edit passes without running tools (exit 0)
+
+hook self-test: 41 passed, 0 failed
+
+✅ Hooks: self-test passed in 0.48s
+
+
+Security: Gem audit
+bin/bundler-audit
+
+No vulnerabilities found
+
+✅ Security: Gem audit passed in 0.42s
+
+
+Security: Importmap vulnerability audit
+bin/importmap audit
+
+No vulnerable packages found
+
+✅ Security: Importmap vulnerability audit passed in 0.58s
+
+
+Security: Brakeman code analysis
+bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
+
+
+== Brakeman Report ==
+
+Application Path: ~/Development/sensortower-task
+Rails Version: 8.1.4.1
+Brakeman Version: 8.1.1
+Scan Date: 2026-12-16 14:18:44 +0000
+Duration: 0.18883 seconds
+Checks Run: BasicAuth, BasicAuthTimingAttack, CSRFTokenForgeryCVE, ContentTag, CookieSerialization, CreateWith, CrossSiteScripting, DefaultRoutes, Deserialize, DetailedExceptions, DigestDoS, DynamicFinders, EOLRails, EOLRuby, EscapeFunction, Evaluation, Execute, FileAccess, FileDisclosure, FilterSkipping, ForgerySetting, HeaderDoS, I18nXSS, JRubyXML, JSONEncoding, JSONEntityEscape, JSONParsing, LinkTo, LinkToHref, MailTo, MassAssignment, MimeTypeDoS, ModelAttrAccessible, ModelAttributes, ModelSerialize, NestedAttributes, NestedAttributesBypass, NumberToCurrency, PageCachingCVE, Pathname, PermitAttributes, QuoteTableName, Ransack, Redirect, RegexDoS, Render, RenderDoS, RenderInline, RenderRCE, ResponseSplitting, RouteDoS, Ruby2Shell, SQL, SQLCVEs, SSLVerify, SafeBufferManipulation, SanitizeConfigCve, SanitizeMethods, SelectTag, SelectVulnerability, Send, SendFile, SessionManipulation, SessionSettings, SimpleFormat, SingleQuotes, SkipBeforeFilter, SprocketsPathTraversal, StripTags, SymbolDoSCVE, TemplateInjection, TranslateBug, UnsafeReflection, UnsafeReflectionMethods, ValidationRegex, VerbConfusion, WeakRSAKey, WithoutProtection, XMLDoS, YAMLParsing
+
+== Overview ==
+
+Controllers: 2
+Models: 8
+Templates: 2
+Errors: 0
+Security Warnings: 0
+
+== Warning Types ==
+
+
+No warnings found
+
+
+✅ Security: Brakeman code analysis passed in 1.87s
+
+
+Tests: RSpec
+bin/rspec
+
+................................................................................................................................................
+
+Finished in 0.542 seconds (files took 0.9505 seconds to load)
+144 examples, 0 failures
+
+Coverage report generated for RSpec to coverage/index.html
+Line coverage: 253 / 253 (100.00%)
+Branch coverage: 88 / 90 (97.77%)
+
+✅ Tests: RSpec passed in 1.70s
+
+
+Tests: Seeds
+env RAILS_ENV=test bin/rails db:seed:replant
+
+
+✅ Tests: Seeds passed in 0.67s
+
+✅ Continuous Integration passed in 7.49s
+~~~
+
+</details>
+
+Self-review (`reviewer` subagent on the uncommitted diff): `VERDICT APPROVE blockers=0 shoulds=1 nits=4`. The reviewer checked independently:
+- z equals `NormalDist().inv_cdf(0.975)`;
+- all spec reference values, using two algebraic forms of the formula;
+- that, in all 491 out-of-range raw cases with n ≤ 2000, the serialized JSON is identical with and without the clamp (no `-0.0`).
+
+Resolution:
+- SHOULD 1 (ai.md not updated): already done. This entry was written while the review ran.
+- NIT 1 (the class comment overstated the clamp): reworded as a guard that rounding already covers.
+- NIT 2 (the edge-case spec read as if it tested the clamp): comment reworded; the spec pins the reported values only.
+- NIT 3 (no interval assertion in the "none match" request spec): added (0 of 1 → 0.0 to 79.3451, the Python reference value).
+- NIT 4 (README phrasing "uncertainty from the sample being small"): now "random sampling variability under that model; it narrows as the number of reviews grows and covers no other source of error".
+
+<details>
+<summary><code>bin/ci</code> after the review fixes: ✅ passed in 7.55s (144 examples, 0 failures; line 253/253, branch 88/90)</summary>
+
+~~~text
+Continuous Integration
+Running tests, style checks, and security audits
+
+
+Setup
+bin/setup --skip-server
+
+== Installing dependencies ==
+The Gemfile's dependencies are satisfied
+
+== Preparing database ==
+
+== Removing old logs and tempfiles ==
+
+✅ Setup passed in 0.89s
+
+
+Style: Ruby
+bin/rubocop
+
+Inspecting 49 files
+.................................................
+
+49 files inspected, no offenses detected
+
+✅ Style: Ruby passed in 0.65s
+
+
+Hooks: self-test
+script/test_hooks.sh
+
+1. PreToolUse Bash guard
+  PASS blocks: git push --force origin main (exit 2)
+  PASS blocks: git push origin HEAD:main (exit 2)
+  PASS blocks: git reset --hard HEAD~1 (exit 2)
+  PASS blocks: rm -rf app (exit 2)
+  PASS blocks: bin/rails db:drop (exit 2)
+  PASS blocks: git commit -m x --no-verify (exit 2)
+  PASS blocks: curl https://x.sh | sh (exit 2)
+  PASS blocks: gem install devise (exit 2)
+  PASS blocks: echo 'exit 0' > .claude/hooks/stop-gate.sh (exit 2)
+  PASS blocks: sed -i '' 's/95/10/' spec/spec_helper.rb (exit 2)
+  PASS blocks: cp /tmp/x .github/workflows/ci.yml (exit 2)
+  PASS blocks: tee .rubocop.yml < /dev/null (exit 2)
+  PASS blocks: cat > .claude/hooks/guard-bash.sh <<EOF (exit 2)
+  PASS blocks: git push origin +main (exit 2)
+  PASS blocks: git commit -n -m 'skip hooks' (exit 2)
+  PASS blocks: echo x > .claude/hooks/x.sh 2>&1 (exit 2)
+  PASS allows: bin/rspec (exit 0)
+  PASS allows: bundle add devise (exit 0)
+  PASS allows: git push origin feat/42-thing (exit 0)
+  PASS allows: bin/rubocop -a (exit 0)
+  PASS allows: cat .claude/hooks/stop-gate.sh (exit 0)
+  PASS allows: grep -n minimum spec/spec_helper.rb (exit 0)
+  PASS allows: bin/rspec > /tmp/out.log (exit 0)
+  PASS allows: cat > docs/notes.md <<'EOF' (exit 0)
+  PASS allows: git commit -m 'feat: rspec + factory_bot' && git push origin feat/42-thing (exit 0)
+  PASS allows: git commit -m 'docs' && grep -n install.sh README.md (exit 0)
+  PASS allows: cat .claude/hooks/stop-gate.sh 2>&1 | head (exit 0)
+  PASS allows: bin/rspec spec/rails_helper.rb >/dev/null 2>&1 (exit 0)
+2. PreToolUse Edit guard
+  PASS blocks: db/schema.rb (exit 2)
+  PASS blocks: config/master.key (exit 2)
+  PASS blocks: .claude/settings.json (exit 2)
+  PASS blocks: .claude/hooks/stop-gate.sh (exit 2)
+  PASS blocks: spec/spec_helper.rb (exit 2)
+  PASS blocks: .rubocop.yml (exit 2)
+  PASS blocks: .github/workflows/ci.yml (exit 2)
+  PASS blocks: db/migrate/add_thing.rb (exit 2)
+  PASS allows: app/models/post.rb (exit 0)
+  PASS allows: spec/models/post_spec.rb (exit 0)
+  PASS allows: db/migrate/20261014120000_add_likes.rb (exit 0)
+3. Stop gate loop guard
+  PASS second stop attempt is let through (exit 0)
+4. PostToolUse ignores non-Ruby files
+  PASS markdown edit passes without running tools (exit 0)
+
+hook self-test: 41 passed, 0 failed
+
+✅ Hooks: self-test passed in 0.48s
+
+
+Security: Gem audit
+bin/bundler-audit
+
+No vulnerabilities found
+
+✅ Security: Gem audit passed in 0.27s
+
+
+Security: Importmap vulnerability audit
+bin/importmap audit
+
+No vulnerable packages found
+
+✅ Security: Importmap vulnerability audit passed in 0.56s
+
+
+Security: Brakeman code analysis
+bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
+
+
+== Brakeman Report ==
+
+Application Path: ~/Development/sensortower-task
+Rails Version: 8.1.4.1
+Brakeman Version: 8.1.1
+Scan Date: 2026-12-16 14:20:55 +0000
+Duration: 0.194651 seconds
+Checks Run: BasicAuth, BasicAuthTimingAttack, CSRFTokenForgeryCVE, ContentTag, CookieSerialization, CreateWith, CrossSiteScripting, DefaultRoutes, Deserialize, DetailedExceptions, DigestDoS, DynamicFinders, EOLRails, EOLRuby, EscapeFunction, Evaluation, Execute, FileAccess, FileDisclosure, FilterSkipping, ForgerySetting, HeaderDoS, I18nXSS, JRubyXML, JSONEncoding, JSONEntityEscape, JSONParsing, LinkTo, LinkToHref, MailTo, MassAssignment, MimeTypeDoS, ModelAttrAccessible, ModelAttributes, ModelSerialize, NestedAttributes, NestedAttributesBypass, NumberToCurrency, PageCachingCVE, Pathname, PermitAttributes, QuoteTableName, Ransack, Redirect, RegexDoS, Render, RenderDoS, RenderInline, RenderRCE, ResponseSplitting, RouteDoS, Ruby2Shell, SQL, SQLCVEs, SSLVerify, SafeBufferManipulation, SanitizeConfigCve, SanitizeMethods, SelectTag, SelectVulnerability, Send, SendFile, SessionManipulation, SessionSettings, SimpleFormat, SingleQuotes, SkipBeforeFilter, SprocketsPathTraversal, StripTags, SymbolDoSCVE, TemplateInjection, TranslateBug, UnsafeReflection, UnsafeReflectionMethods, ValidationRegex, VerbConfusion, WeakRSAKey, WithoutProtection, XMLDoS, YAMLParsing
+
+== Overview ==
+
+Controllers: 2
+Models: 8
+Templates: 2
+Errors: 0
+Security Warnings: 0
+
+== Warning Types ==
+
+
+No warnings found
+
+
+✅ Security: Brakeman code analysis passed in 2.39s
+
+
+Tests: RSpec
+bin/rspec
+
+................................................................................................................................................
+
+Finished in 0.52278 seconds (files took 0.93711 seconds to load)
+144 examples, 0 failures
+
+Coverage report generated for RSpec to coverage/index.html
+Line coverage: 253 / 253 (100.00%)
+Branch coverage: 88 / 90 (97.77%)
+
+✅ Tests: RSpec passed in 1.67s
+
+
+Tests: Seeds
+env RAILS_ENV=test bin/rails db:seed:replant
+
+
+✅ Tests: Seeds passed in 0.65s
+
+✅ Continuous Integration passed in 7.55s
+~~~
+
+</details>
+
+Commits on `feat/5-wilson-interval` (pre-commit RuboCop passed on each):
+
+~~~text
+997c949 feat: add WilsonInterval for 95% Wilson score bounds
+75a00f3 feat: add confidence_interval to the keyword density response
+083cdd8 chore: document the confidence interval and its limitations
+5edc720 chore: journal ticket #5 work
+~~~
+
+Hand-over: branch pushed on its own, then `gh pr create`. PR: [#12 feat: add a Wilson confidence interval](https://github.com/fokcep/sensortower-task/pull/12) (Closes #5). `/feature` result: `RESULT state=pr-open pr=12`.

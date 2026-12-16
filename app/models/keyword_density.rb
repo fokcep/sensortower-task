@@ -23,7 +23,17 @@ class KeywordDensity
     (matching_reviews * 100.0 / total_reviews).round(4)
   end
 
+  # The 95% Wilson interval of the matching share; nil when there are no reviews.
+  def confidence_interval
+    return if total_reviews.zero?
+
+    WilsonInterval.new(successes: matching_reviews, trials: total_reviews).to_h
+  end
+
   def to_h
-    { total_reviews: total_reviews, matching_reviews: matching_reviews, density_percent: density_percent }
+    {
+      total_reviews: total_reviews, matching_reviews: matching_reviews,
+      density_percent: density_percent, confidence_interval: confidence_interval
+    }
   end
 end
