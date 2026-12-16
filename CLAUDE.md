@@ -1,18 +1,25 @@
-# APP_NAME – ONE_LINE_DESCRIPTION (Rails X.Y, Ruby X.Y, DB, RSpec, Hotwire)
+# SensortowerTask – fresh Rails app, domain not built yet (Rails 8.1, Ruby 3.4, SQLite, RSpec, Hotwire)
 
 This file is the contract between the team and any AI agent working in this repo. Read it fully before changing anything.
 
 ## What this app is
-<!-- 3–5 lines: main resources, who uses it, what is explicitly NOT here yet (auth, payments...). -->
+A freshly generated Rails 8.1 app (`module SensortowerTask`) with the guardrails kit on top. No domain code yet:
+no models, no migrations, no `db/schema.rb`, only the `/up` health route and no `root`. The first ticket defines the domain;
+update this section and the docs/ARCHITECTURE.md data model when it lands.
+Not here: auth (bcrypt commented out), Active Storage, Action Text/Mailbox, Action Cable, background queue (no Solid*), Tailwind.
+Stack: SQLite in `storage/*.sqlite3`, Propshaft, importmap, Turbo + Stimulus, Puma. Remote: GitHub `origin`, so tickets are issues.
 
 ## Commands (use these, nothing else)
 | Purpose | Command |
 |---|---|
-| Full quality gate (what CI runs) | `bin/ci` |
+| Full quality gate (what CI runs, incl. `bin/setup`) | `bin/ci` |
 | Tests + coverage gate | `bin/rspec` |
 | One test file (fast, no coverage) | `COVERAGE=false bin/rspec spec/models/post_spec.rb` |
 | Lint (autocorrect safe cops) | `bin/rubocop -a` |
-| Security scan | `bin/brakeman --quiet --no-pager` |
+| Security scan | `bin/brakeman --quiet --no-pager --exit-on-warn` |
+| Gem / JS audits | `bin/bundler-audit` ; `bin/importmap audit` |
+| Hook self-test | `script/test_hooks.sh` |
+| Set up / prepare DB | `bin/setup --skip-server` (fresh test DB in CI: `bin/rails db:create db:migrate`) |
 | New migration | `bin/rails generate migration <Name>` then `bin/rails db:migrate` |
 | Dev server | `bin/dev` |
 
@@ -33,11 +40,15 @@ See docs/ARCHITECTURE.md. Thin controllers, queries in model scopes, no DB acces
 Work is a ticket with acceptance criteria. With a GitHub remote it is an issue labelled `ai-ready` (template: .github/ISSUE_TEMPLATE/feature.yml); without one it is a file in `tickets/` (see tickets/README.md). The skills detect which backend applies. Implement with `/feature <number>`. A loose idea becomes a ticket with `/ticket <idea>`. If the ticket is ambiguous, ask (issue comment or a `## Questions` section in the ticket file) and stop; do not guess.
 
 ## Known debt (do not fix opportunistically; needs its own ticket)
-<!-- Existing projects: list the things the agent will be tempted to "improve". -->
+- `README.md` is the stock Rails placeholder.
+- Generator leftovers: `app/javascript/controllers/hello_controller.js`, `app/views/pwa/*` (routes commented out), stock `Dockerfile`.
+- No `db/schema.rb` until the first migration; CI therefore runs `db:create db:migrate`, not `db:test:prepare`.
+- `.rubocop.yml` targets Ruby 3.3 while `.ruby-version` is 3.4.13 (human-owned file).
 
 ## Style
-- Ruby: rubocop-rails-omakase + house rules in `.rubocop.yml` (methods ≤ 15 lines, ≤ 4 params).
-- Tests: RSpec, request specs over controller specs, `it` descriptions as sentences, assert on behaviour. Factories in `spec/factories` (FactoryBot).
+- Ruby: rubocop-rails-omakase + rubocop-rspec/rspec_rails/factory_bot + house rules in `.rubocop.yml` (methods ≤ 15 lines, ABC ≤ 20, ≤ 4 params).
+- Tests: RSpec only (no `test/`). Request specs in `spec/requests/`, system specs in `spec/system/` (Capybara + headless Chrome), `it` descriptions as sentences, assert on behaviour. Factories in `spec/factories` (FactoryBot; create the dir with the first factory).
+- Frontend: server-rendered ERB + Turbo; behaviour in Stimulus controllers under `app/javascript/controllers`; plain CSS in `app/assets/stylesheets`. No Node, npm or JS bundler.
 - Commits: conventional (`feat:`, `fix:`, `test:`, `refactor:`, `chore:`), one logical change per commit, `Refs #<issue>`.
 - Prefer boring Rails: no new abstractions (service objects, decorators) until the same logic appears in two places.
 
