@@ -12,7 +12,7 @@ request → routes → controller (thin) → model (validations, scopes) → DB
 |---|---|---|---|
 | Routes | `/up` health check only, no `root` | URL → resource mapping, RESTful resources | custom verbs (add a resource instead) |
 | Controller | `ApplicationController` only | HTTP: params, status codes, redirects, flash | build queries, contain business rules, call external services |
-| Model | `ApplicationRecord` only | validations, named scopes, domain constants | callbacks with side effects on other models or external services |
+| Model | `ReviewDataset`, `Review`, `ReviewTextNormalizer` (plain module: the matching form of review text) | validations, named scopes, domain constants | callbacks with side effects on other models or external services |
 | View | `layouts/application`, mailer layouts, unused `pwa/*` | rendering (ERB + Turbo) | query the DB, contain conditionals beyond presentation |
 | Stimulus | `hello_controller.js` (generator sample) | client-side behaviour | fetch data the server should render |
 | Job / Mailer | `ApplicationJob`, `ApplicationMailer` (default async adapter, no queue backend) | work outside the request | be added without a ticket naming the need |
@@ -34,8 +34,12 @@ request → routes → controller (thin) → model (validations, scopes) → DB
 | Coverage ≥ 95% line / 80% branch, ≥ 80% per file | `spec/spec_helper.rb` (SimpleCov block) (fails `bin/rspec`) |
 
 ## Data model
-No tables yet: no migrations and no `db/schema.rb` (SQLite, `storage/<env>.sqlite3`).
-<!-- When the first migration lands, one line per table: name(columns with constraints) -->
+SQLite (`storage/<env>.sqlite3`). One line per table. In brackets: constraints enforced in the database and mirrored by model validations, then notes after `;`. Rules after `model only:` are applied by the model writers and validations alone, so `insert_all` bypasses them.
+
+- `review_datasets`(source_digest string(64) [not null, 64 lowercase hex characters; SHA-256 of the source file bytes], row_count integer [not null, >= 0], active boolean [not null, default false; partial unique index: at most one active row], timestamps)
+- `reviews`(review_dataset_id [not null, FK], source_position integer [not null, >= 0; unique per dataset], app_id string(255) [not null, length 1..255; model only: integer IDs stored as decimal strings, string IDs trimmed, case and leading zeros kept], review_date date [not null], country string(2) [not null, GLOB '[A-Z][A-Z]'], rating integer [not null, 1..5], title / content text [not null, default ''; original text; model only: non-string values rejected], normalized_title / normalized_content text [not null, default ''; model only: character references decoded once by `CGI.unescapeHTML` (numeric, `&amp; &lt; &gt; &quot; &apos;`; others such as `&nbsp;` stay as text; the source uses only `&#39; &#34; &amp; &lt; &gt;`), NFKC, case-folded, whitespace collapsed], timestamps). Indexes: unique (review_dataset_id, source_position); (review_dataset_id, app_id, review_date).
+
+Identical source rows are kept as separate reviews, distinguished by source_position (no stable review ID exists in the source).
 
 ## Decisions
 See `docs/adr/`. Add a new ADR for any decision that would surprise a new teammate (new gem, new layer, new pattern).
