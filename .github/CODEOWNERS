@@ -1,0 +1,13 @@
+# Guardrail configuration is owned by humans. The agent is denied edits to these
+# paths (.claude/settings.json) and CI requires an owner review when they change.
+/.claude/settings.json   @fokcep
+/.claude/hooks/          @fokcep
+/.githooks/              @fokcep
+/.github/workflows/      @fokcep
+/spec/spec_helper.rb     @fokcep
+/spec/rails_helper.rb    @fokcep
+/Gemfile                 @fokcep
+/.rubocop.yml            @fokcep
+/config/ci.rb            @fokcep
+/CLAUDE.md               @fokcep
+/docs/adr/               @fokcep

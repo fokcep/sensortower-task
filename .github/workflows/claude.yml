@@ -1,0 +1,73 @@
+# Remote agent layer. Both jobs are OPT-IN so the workflow costs nothing and never fails
+# until the repo is set up for it:
+#  1. claude-review: add the `ai-review` label to a PR to get one advisory review comment
+#     against the team checklist. Re-runs on every push while the label is present.
+#  2. claude-implement: comment "@claude ..." on an `ai-ready` issue or on a PR to run the
+#     agent unattended with the same CLAUDE.md, hooks and gates as a local session.
+# Setup, when you want it: install the Claude GitHub App (https://github.com/apps/claude) and
+# add the secret ANTHROPIC_API_KEY (or CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token`).
+# Until then the local `/review` skill posts the same review to the PR.
+name: Claude
+
+on:
+  pull_request:
+    types: [labeled, synchronize, ready_for_review]
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+
+jobs:
+  claude-review:
+    if: >
+      github.event_name == 'pull_request' &&
+      !github.event.pull_request.draft &&
+      github.actor != 'dependabot[bot]' &&
+      contains(github.event.pull_request.labels.*.name, 'ai-review')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            Use the `reviewer` subagent definition in .claude/agents/reviewer.md to review this PR
+            against docs/ARCHITECTURE.md and docs/DEFINITION_OF_DONE.md.
+            Post one comment with findings grouped BLOCKER / SHOULD / NIT and a verdict.
+            Do not approve or merge; a human does that.
+          claude_args: "--max-turns 15 --allowedTools Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(gh pr comment:*)"
+
+  claude-implement:
+    if: >
+      (github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment') &&
+      contains(github.event.comment.body, '@claude') &&
+      (github.event.comment.author_association == 'OWNER' ||
+       github.event.comment.author_association == 'MEMBER' ||
+       github.event.comment.author_association == 'COLLABORATOR')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+      - run: bin/rails db:prepare
+        env: { RAILS_ENV: test }
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Project hooks + CLAUDE.md + .claude/rules apply here too; the agent cannot
+          # relax the gate because the same deny list and Stop hook are in the repo.
+          claude_args: "--max-turns 60"

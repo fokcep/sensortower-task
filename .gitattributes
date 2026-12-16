@@ -7,3 +7,7 @@ db/schema.rb linguist-generated
 vendor/* linguist-vendored
 config/credentials/*.yml.enc diff=rails_credentials
 config/credentials.yml.enc diff=rails_credentials
+
+# guardrails kit: hooks and scripts must stay LF; a CRLF shebang line stops them running
+# on a fresh checkout (core.autocrlf=true on a contributor machine would otherwise do that).
+* text=auto eol=lf

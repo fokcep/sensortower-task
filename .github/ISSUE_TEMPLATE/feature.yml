@@ -1,0 +1,39 @@
+name: Feature
+description: A unit of work small enough for one PR. Groomed issues get the `ai-ready` label.
+labels: ["feature"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: One paragraph from the user's perspective. What can they not do today?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Given / When / Then bullets. Each must be independently testable.
+      placeholder: |
+        - Given a post with 281 characters, when I submit, then I see "is too long (maximum is 280 characters)"
+    validations:
+      required: true
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: Out of scope
+      description: Explicit non-goals, so the implementer does not expand scope.
+    validations:
+      required: true
+  - type: textarea
+    id: technical
+    attributes:
+      label: Technical notes
+      description: Models/controllers touched, migration yes/no, links to ADRs.
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size
+      options: ["S (< 1h)", "M (half day)", "L (must be split first)"]
+    validations:
+      required: true

@@ -1,12 +1,26 @@
+# Dependency updates, grouped so a week's bumps arrive as one PR per ecosystem instead of ten.
+# Patch and minor updates are merged automatically by .github/workflows/dependabot-automerge.yml
+# once CI is green; major updates wait for a human. Security advisories bypass the schedule.
 version: 2
 updates:
-- package-ecosystem: bundler
-  directory: "/"
-  schedule:
-    interval: weekly
-  open-pull-requests-limit: 10
-- package-ecosystem: github-actions
-  directory: "/"
-  schedule:
-    interval: weekly
-  open-pull-requests-limit: 10
+  - package-ecosystem: bundler
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      gems-minor-and-patch:
+        update-types: [minor, patch]
+    labels: [dependencies, ruby]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ["*"]
+    labels: [dependencies, github_actions]

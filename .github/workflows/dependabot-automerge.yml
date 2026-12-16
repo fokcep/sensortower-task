@@ -1,0 +1,41 @@
+# Dependency bumps are the one class of change a machine may merge: the whole review is
+# "does CI pass", and CI already runs the full gate (tests, RuboCop, Brakeman, bundler-audit).
+# Scope: patch and minor updates opened by Dependabot. Majors are left for a human.
+#
+# Needs, once per repo (new-app.sh does this):
+#   gh repo edit --enable-auto-merge
+#   Actions > General > "Allow GitHub Actions to create and approve pull requests"
+#   branch protection on main with the CI jobs as required checks (auto-merge waits for them)
+# Files in CODEOWNERS (workflows, Gemfile) still need an owner's approval; those PRs wait.
+name: Dependabot auto-merge
+
+on: pull_request
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  automerge:
+    if: github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@v3
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Approve and enable auto-merge for patch and minor updates
+        if: steps.meta.outputs.update-type == 'version-update:semver-patch' || steps.meta.outputs.update-type == 'version-update:semver-minor'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.html_url }}
+        run: |
+          gh pr review --approve "$PR" --body "Auto-approved: ${{ steps.meta.outputs.update-type }} dependency update; CI is the review."
+          gh pr merge --auto --squash "$PR"
+      - name: Leave majors for a human
+        if: steps.meta.outputs.update-type == 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.html_url }}
+        run: |
+          gh pr comment "$PR" --body "Major version update, not auto-merged. A human reviews the changelog and merges."

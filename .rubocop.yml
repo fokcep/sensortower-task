@@ -1,8 +1,98 @@
-# Omakase Ruby styling for Rails
+# Omakase Ruby styling for Rails, plus house rules that keep AI-written code
+# within the shape the team can review quickly.
 inherit_gem: { rubocop-rails-omakase: rubocop.yml }
 
-# Overwrite or add rules to create your own house style
-#
-# # Use `[a, [b, c]]` not `[ a, [ b, c ] ]`
-# Layout/SpaceInsideArrayLiteralBrackets:
-#   Enabled: false
+plugins:
+  - rubocop-rspec
+  - rubocop-rspec_rails
+  - rubocop-factory_bot
+
+AllCops:
+  NewCops: enable
+  TargetRubyVersion: 3.3
+  Exclude:
+    - "db/schema.rb"
+    - "db/migrate/*"
+    - "bin/*"
+    - "vendor/**/*"
+    - "tmp/**/*"
+    - "node_modules/**/*"
+
+# --- Size limits: small units are easier for humans to review and for AI to get right.
+Metrics/MethodLength:
+  Enabled: true
+  Max: 15
+  Exclude: ["spec/**/*"]
+
+Metrics/ClassLength:
+  Enabled: true
+  Max: 150
+  Exclude: ["spec/**/*"]
+
+Metrics/AbcSize:
+  Enabled: true
+  Max: 20
+  Exclude: ["spec/**/*"]
+
+Metrics/CyclomaticComplexity:
+  Enabled: true
+  Max: 8
+
+Metrics/ParameterLists:
+  Enabled: true
+  Max: 4
+
+Metrics/BlockLength:
+  Exclude: ["spec/**/*", "config/**/*"]
+
+# --- Rails safety cops.
+Rails/SkipsModelValidations:   # no update_column / update_all to dodge validations
+  Enabled: true
+Rails/Output:                  # no puts/print in app code
+  Enabled: true
+Rails/Exit:
+  Enabled: true
+Rails/HasManyOrHasOneDependent:
+  Enabled: true
+Rails/UniqueValidationWithoutIndex:
+  Enabled: true
+Rails/ReversibleMigration:
+  Enabled: true
+Rails/FindEach:
+  Enabled: true
+Rails/Pluck:
+  Enabled: true
+
+# --- Style guard-rails for untrusted generated code.
+Style/RescueStandardError:     # no bare `rescue`
+  Enabled: true
+  EnforcedStyle: explicit
+Lint/SuppressedException:
+  Enabled: true
+Lint/Debugger:                 # no binding.irb / debugger left behind
+  Enabled: true
+Security/Eval:
+  Enabled: true
+Security/Open:
+  Enabled: true
+Security/YAMLLoad:
+  Enabled: true
+Security/MarshalLoad:
+  Enabled: true
+
+# --- Specs must assert something meaningful and stay small.
+RSpec/MultipleExpectations:
+  Max: 5
+RSpec/ExampleLength:
+  Max: 15
+RSpec/NestedGroups:
+  Max: 3
+RSpec/DescribeClass:
+  Exclude: ["spec/requests/**/*", "spec/architecture/**/*"]
+RSpec/NoExpectationExample:    # every example must expect something
+  Enabled: true
+RSpec/Focus:                   # no `fit` / `focus: true` left behind
+  Enabled: true
+RSpec/Pending:
+  Enabled: true
+  Exclude: ["spec/spec_helper.rb"]   # SimpleCov's `skip` is not RSpec's

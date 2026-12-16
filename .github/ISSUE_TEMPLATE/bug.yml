@@ -1,0 +1,21 @@
+name: Bug
+description: Something is broken.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual
+    validations:
+      required: true
+  - type: textarea
+    id: test
+    attributes:
+      label: Failing test (optional)
+      description: If you can express the bug as an RSpec example, paste it here. The fix PR must include it.

@@ -42,3 +42,19 @@ group :development do
   # Use console on exceptions pages [https://github.com/rails/web-console]
   gem "web-console"
 end
+
+# --- guardrails kit: test tooling
+group :development, :test do
+  gem "rspec-rails", "~> 8.0"
+  gem "factory_bot_rails"
+  gem "rubocop-rspec", require: false
+  gem "rubocop-rspec_rails", require: false
+  gem "rubocop-factory_bot", require: false
+end
+
+group :test do
+  gem "simplecov", require: false
+  # system specs (spec/system) use the headless Chrome driver configured in rails_helper
+  gem "capybara"
+  gem "selenium-webdriver"
+end

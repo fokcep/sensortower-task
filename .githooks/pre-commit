@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Git pre-commit hook (applies to humans AND agents; agents cannot --no-verify, see guard-bash.sh).
+# Enable with: git config core.hooksPath .githooks   (bin/setup does this)
+set -euo pipefail
+staged=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.rb$' || true)
+if [ -n "$staged" ]; then
+  echo "pre-commit: rubocop on staged Ruby files"
+  bin/rubocop --force-exclusion $staged
+fi
+if git diff --cached --name-only | grep -qE '^(db/schema\.rb)$' && ! git diff --cached --name-only | grep -qE '^db/migrate/'; then
+  echo "pre-commit: db/schema.rb changed without a migration. Refusing." >&2
+  exit 1
+fi
+if git diff --cached | grep -E '^\+' | grep -qE 'binding\.(irb|pry)|debugger|byebug'; then
+  echo "pre-commit: debugger statement in staged changes. Refusing." >&2
+  exit 1
+fi
