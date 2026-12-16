@@ -17,6 +17,7 @@ class Review < ApplicationRecord
   validates :review_date, presence: true
   validates :country, format: { with: COUNTRY_FORMAT }
   validates :rating, numericality: { only_integer: true, in: RATINGS }
+  validate :title_and_content_are_strings
 
   # Integer IDs become decimal strings; string IDs are trimmed but keep their
   # case and leading zeros. Anything else (non-positive or fractional numbers,
@@ -32,13 +33,32 @@ class Review < ApplicationRecord
     super(self.class.normalize_app_id(value))
   end
 
+  # nil becomes ""; any other non-string is stored by its string form but
+  # fails validation, so it cannot be saved.
   def title=(value)
+    track_text_type(:title, value)
     super(value.to_s)
     self.normalized_title = ReviewTextNormalizer.call(title)
   end
 
   def content=(value)
+    track_text_type(:content, value)
     super(value.to_s)
     self.normalized_content = ReviewTextNormalizer.call(content)
+  end
+
+  private
+
+  def track_text_type(attribute, value)
+    @non_string_text ||= Set.new
+    if value.nil? || value.is_a?(String)
+      @non_string_text.delete(attribute)
+    else
+      @non_string_text.add(attribute)
+    end
+  end
+
+  def title_and_content_are_strings
+    @non_string_text&.each { |attribute| errors.add(attribute, "must be a string") }
   end
 end

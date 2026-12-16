@@ -41,6 +41,14 @@ RSpec.describe Review do
       expect([ review.title, review.content, review.normalized_title, review.normalized_content ]).to all(eq(""))
     end
 
+    it "rejects a title or content that is neither a string nor null" do
+      [ { content: 42 }, { title: [ "x" ] }, { content: { "a" => 1 } } ].each do |attributes|
+        review = build(:review, **attributes)
+        expect(review).not_to be_valid, "expected #{attributes.inspect} to be rejected"
+        expect(review.errors.attribute_names).to eq(attributes.keys)
+      end
+    end
+
     it "keeps an empty title when only content is given" do
       review = described_class.create!(attributes_for(:review).except(:title).merge(review_dataset: create(:review_dataset)))
       expect([ review.title, review.normalized_title ]).to eq([ "", "" ])

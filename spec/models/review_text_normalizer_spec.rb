@@ -33,6 +33,14 @@ RSpec.describe ReviewTextNormalizer do
     expect(result).to match(/\Aa\uFFFD+b\z/)
   end
 
+  it "normalizes a non-string value through its string form without raising" do
+    expect(normalize(42)).to eq("42")
+  end
+
+  it "reads binary-encoded input as UTF-8" do
+    expect(normalize("Caf\xC3\xA9 &amp; BAR".b)).to eq("café & bar")
+  end
+
   it "returns an empty string for nil or blank text" do
     expect([ normalize(nil), normalize(""), normalize(" \n ") ]).to all(eq(""))
   end
