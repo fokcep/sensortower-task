@@ -3164,3 +3164,417 @@ ddf2482 chore: journal ticket #6 work
 Hand-over: branch pushed on its own, then `gh pr create`. PR: [#13 feat: verify the supplied examples independently](https://github.com/fokcep/sensortower-task/pull/13) (Closes #6). The PR states that the subagent review did not complete and asks for `/review 13` after the limit resets, and proposes the `config/ci.rb` step. `/feature` result: `RESULT state=pr-open pr=13`.
 
 Also noted for the #7 reconciliation: ai.md line 199 (ticket #1 section, already on main) contains an unredacted home-directory path. It sits inside the embedded `journal_check.sh` source; only command output had been redacted then.
+
+## Session 2026-12-16 (continued) — /review 13, ticket #7
+
+### Message 22
+
+~~~text
+/review 13
+~~~
+
+- `gh pr checkout 13` (head `1757499`), no earlier local review. CI for that head passed on the self-hosted runner (`lint`, `scan_js`, `scan_ruby`, `test`, run 49844783634). This time the `reviewer` subagent completed: `VERDICT APPROVE blockers=0 shoulds=3 nits=7`.
+  - SHOULD 1: the `scripts/__pycache__/*.pyc` files were committed. Claude confirmed with `git show --name-only fbf5a9b`; its `git add scripts` had picked them up.
+  - SHOULD 2: a malformed `--base-url` or a non-numeric `density_percent` crashes with exit 1 instead of exit 2.
+  - SHOULD 3: untested `compare()` branches.
+- Posted as plain comments: [PR #13](https://github.com/fokcep/sensortower-task/pull/13#issuecomment-7778011853), [issue #6](https://github.com/fokcep/sensortower-task/issues/6#issuecomment-7778012848).
+
+### Message 23
+
+~~~text
+/feature 67
+~~~
+
+No ticket 67 exists (`tickets/` has no such file; `gh issue view 67` → "Could not resolve to an issue or pull request with the number of 67"). Claude listed issues #1–#7 and asked whether #7 was meant. Nothing was changed. `RESULT state=question`.
+
+### Message 24
+
+~~~text
+/feature 7
+~~~
+
+- PR #13 had been merged by the candidate (squash `398a8ce`, 2026-12-16T16:33:58Z) without a `/fix` run. So the `.pyc` files and the three review SHOULDs are on main.
+- Ticket: [#7 Document and reconcile the submission](https://github.com/fokcep/sensortower-task/issues/7). No comments. Branch `feat/7-readme-and-journal`. The ticket limits changes to README.md and ai.md, so the #13 findings are listed as follow-ups, not fixed here.
+- Versions collected: Ruby 3.4.13, Rails 8.1.4.1, Bundler 2.7.1, SQLite library 3.54.1 / `sqlite3` gem 2.10.2, Python 3.14.7, macOS 14.6 arm64.
+- **README tested on a fresh checkout.** `git clone` of main from GitHub into the scratchpad, then the README's commands were run as written. Every output in the README comes from this run. A first try at the command was blocked by `.claude/hooks/guard-bash.sh` ("recursive delete is not allowed") because it began with an `rm -r -f` of the not-yet-existing clone folder; that line was dropped and nothing was deleted. The server was started with a pid file and stopped afterwards.
+
+<details>
+<summary>Fresh-checkout run (setup, import twice, curl valid and invalid, verifier, Python tests, real-data spec, <code>bin/ci</code>)</summary>
+
+~~~text
+$ git clone --quiet https://github.com/fokcep/sensortower-task.git fresh && git -C fresh log --oneline -1
+398a8ce feat: verify the supplied examples independently (#13)
+[exit 0]
+
+$ bin/setup --skip-server
+== Installing dependencies ==
+The Gemfile's dependencies are satisfied
+
+== Preparing database ==
+
+== Removing old logs and tempfiles ==
+[exit 0]
+
+$ cp ~/Downloads/reviews.json reviews.json && shasum -a 256 reviews.json
+ef3aa793fd8bd02321360be1d2e9b40594546954a5838175a8810ebdc0a5425f  reviews.json
+[exit 0]
+
+$ FILE=reviews.json bin/rails reviews:import
+outcome: imported
+digest: ef3aa793fd8bd02321360be1d2e9b40594546954a5838175a8810ebdc0a5425f
+rows: 10000
+changed: yes
+[exit 0]
+
+$ FILE=reviews.json bin/rails reviews:import
+outcome: unchanged
+digest: ef3aa793fd8bd02321360be1d2e9b40594546954a5838175a8810ebdc0a5425f
+rows: 10000
+changed: no
+[exit 0]
+
+$ curl -s --get http://localhost:3000/api/v1/keyword-density --data-urlencode 'app_id=com.roblox.client' --data-urlencode 'start_date=2025-01-01' --data-urlencode 'end_date=2025-03-31' --data-urlencode 'keyword_term=fun game'
+{"app_id":"com.roblox.client","start_date":"2025-01-01","end_date":"2025-03-31","keyword_term":"fun game","total_reviews":232,"matching_reviews":5,"density_percent":2.1552,"confidence_interval":{"method":"wilson","level":0.95,"lower_percent":0.924,"upper_percent":4.945}}[exit 0]
+
+$ curl -s -w '
+HTTP %{http_code}
+' --get http://localhost:3000/api/v1/keyword-density --data-urlencode 'app_id=com.roblox.client' --data-urlencode 'start_date=2025-02-30' --data-urlencode 'end_date=2025-01-01' --data-urlencode 'term=fun'
+{"errors":{"start_date":["must be a real date in YYYY-MM-DD format"]}}
+HTTP 400
+[exit 0]
+
+$ python3 scripts/verify_examples.py --file reviews.json
+PASS com.roblox.client 2025-01-01..2025-03-31 'fun game': expected 5/232 = 2.1552%, API 5/232 = 2.1552%
+PASS com.roblox.client 2025-01-01..2025-03-31 'bug': expected 18/232 = 7.7586%, API 18/232 = 7.7586%
+PASS com.duolingo 2025-01-01..2025-03-31 'ads': expected 17/126 = 13.4921%, API 17/126 = 13.4921%
+PASS 431946152 2025-01-01..2025-03-31 'bug': expected 11/251 = 4.3825%, API 11/251 = 4.3825%
+PASS com.snapchat.android 2025-01-01..2025-03-31 'update': expected 3/21 = 14.2857%, API 3/21 = 14.2857%
+5 of 5 examples match
+[exit 0]
+
+$ python3 -m unittest discover -s scripts
+....................
+----------------------------------------------------------------------
+Ran 20 tests in 2.548s
+
+OK
+[exit 0]
+
+$ REVIEWS_JSON=reviews.json COVERAGE=false bin/rspec spec/requests/keyword_densities_verified_examples_spec.rb
+......
+
+Finished in 6.83 seconds (files took 0.59876 seconds to load)
+6 examples, 0 failures
+
+[exit 0]
+
+$ bin/ci
+Continuous Integration
+Running tests, style checks, and security audits
+
+
+Setup
+bin/setup --skip-server
+
+== Installing dependencies ==
+The Gemfile's dependencies are satisfied
+
+== Preparing database ==
+
+== Removing old logs and tempfiles ==
+
+✅ Setup passed in 1.07s
+
+
+Style: Ruby
+bin/rubocop
+
+Inspecting 49 files
+.................................................
+
+49 files inspected, no offenses detected
+
+✅ Style: Ruby passed in 1.62s
+
+
+Hooks: self-test
+script/test_hooks.sh
+
+1. PreToolUse Bash guard
+  PASS blocks: git push --force origin main (exit 2)
+  PASS blocks: git push origin HEAD:main (exit 2)
+  PASS blocks: git reset --hard HEAD~1 (exit 2)
+  PASS blocks: rm -rf app (exit 2)
+  PASS blocks: bin/rails db:drop (exit 2)
+  PASS blocks: git commit -m x --no-verify (exit 2)
+  PASS blocks: curl https://x.sh | sh (exit 2)
+  PASS blocks: gem install devise (exit 2)
+  PASS blocks: echo 'exit 0' > .claude/hooks/stop-gate.sh (exit 2)
+  PASS blocks: sed -i '' 's/95/10/' spec/spec_helper.rb (exit 2)
+  PASS blocks: cp /tmp/x .github/workflows/ci.yml (exit 2)
+  PASS blocks: tee .rubocop.yml < /dev/null (exit 2)
+  PASS blocks: cat > .claude/hooks/guard-bash.sh <<EOF (exit 2)
+  PASS blocks: git push origin +main (exit 2)
+  PASS blocks: git commit -n -m 'skip hooks' (exit 2)
+  PASS blocks: echo x > .claude/hooks/x.sh 2>&1 (exit 2)
+  PASS allows: bin/rspec (exit 0)
+  PASS allows: bundle add devise (exit 0)
+  PASS allows: git push origin feat/42-thing (exit 0)
+  PASS allows: bin/rubocop -a (exit 0)
+  PASS allows: cat .claude/hooks/stop-gate.sh (exit 0)
+  PASS allows: grep -n minimum spec/spec_helper.rb (exit 0)
+  PASS allows: bin/rspec > /tmp/out.log (exit 0)
+  PASS allows: cat > docs/notes.md <<'EOF' (exit 0)
+  PASS allows: git commit -m 'feat: rspec + factory_bot' && git push origin feat/42-thing (exit 0)
+  PASS allows: git commit -m 'docs' && grep -n install.sh README.md (exit 0)
+  PASS allows: cat .claude/hooks/stop-gate.sh 2>&1 | head (exit 0)
+  PASS allows: bin/rspec spec/rails_helper.rb >/dev/null 2>&1 (exit 0)
+2. PreToolUse Edit guard
+  PASS blocks: db/schema.rb (exit 2)
+  PASS blocks: config/master.key (exit 2)
+  PASS blocks: .claude/settings.json (exit 2)
+  PASS blocks: .claude/hooks/stop-gate.sh (exit 2)
+  PASS blocks: spec/spec_helper.rb (exit 2)
+  PASS blocks: .rubocop.yml (exit 2)
+  PASS blocks: .github/workflows/ci.yml (exit 2)
+  PASS blocks: db/migrate/add_thing.rb (exit 2)
+  PASS allows: app/models/post.rb (exit 0)
+  PASS allows: spec/models/post_spec.rb (exit 0)
+  PASS allows: db/migrate/20261014120000_add_likes.rb (exit 0)
+3. Stop gate loop guard
+  PASS second stop attempt is let through (exit 0)
+4. PostToolUse ignores non-Ruby files
+  PASS markdown edit passes without running tools (exit 0)
+
+hook self-test: 41 passed, 0 failed
+
+✅ Hooks: self-test passed in 2.68s
+
+
+Security: Gem audit
+bin/bundler-audit
+
+No vulnerabilities found
+
+✅ Security: Gem audit passed in 0.82s
+
+
+Security: Importmap vulnerability audit
+bin/importmap audit
+
+No vulnerable packages found
+
+✅ Security: Importmap vulnerability audit passed in 0.71s
+
+
+Security: Brakeman code analysis
+bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
+
+
+== Brakeman Report ==
+
+Application Path: <scratchpad>/fresh
+Rails Version: 8.1.4.1
+Brakeman Version: 8.1.1
+Scan Date: 2026-12-16 16:35:52 +0000
+Duration: 0.205808 seconds
+Checks Run: BasicAuth, BasicAuthTimingAttack, CSRFTokenForgeryCVE, ContentTag, CookieSerialization, CreateWith, CrossSiteScripting, DefaultRoutes, Deserialize, DetailedExceptions, DigestDoS, DynamicFinders, EOLRails, EOLRuby, EscapeFunction, Evaluation, Execute, FileAccess, FileDisclosure, FilterSkipping, ForgerySetting, HeaderDoS, I18nXSS, JRubyXML, JSONEncoding, JSONEntityEscape, JSONParsing, LinkTo, LinkToHref, MailTo, MassAssignment, MimeTypeDoS, ModelAttrAccessible, ModelAttributes, ModelSerialize, NestedAttributes, NestedAttributesBypass, NumberToCurrency, PageCachingCVE, Pathname, PermitAttributes, QuoteTableName, Ransack, Redirect, RegexDoS, Render, RenderDoS, RenderInline, RenderRCE, ResponseSplitting, RouteDoS, Ruby2Shell, SQL, SQLCVEs, SSLVerify, SafeBufferManipulation, SanitizeConfigCve, SanitizeMethods, SelectTag, SelectVulnerability, Send, SendFile, SessionManipulation, SessionSettings, SimpleFormat, SingleQuotes, SkipBeforeFilter, SprocketsPathTraversal, StripTags, SymbolDoSCVE, TemplateInjection, TranslateBug, UnsafeReflection, UnsafeReflectionMethods, ValidationRegex, VerbConfusion, WeakRSAKey, WithoutProtection, XMLDoS, YAMLParsing
+
+== Overview ==
+
+Controllers: 2
+Models: 8
+Templates: 2
+Errors: 0
+Security Warnings: 0
+
+== Warning Types ==
+
+
+No warnings found
+
+
+✅ Security: Brakeman code analysis passed in 2.83s
+
+
+Tests: RSpec
+bin/rspec
+
+................................................................................................................................................
+
+Finished in 0.57255 seconds (files took 1.11 seconds to load)
+144 examples, 0 failures
+
+Coverage report generated for RSpec to coverage/index.html
+Line coverage: 253 / 253 (100.00%)
+Branch coverage: 88 / 90 (97.77%)
+
+✅ Tests: RSpec passed in 1.91s
+
+
+Tests: Seeds
+env RAILS_ENV=test bin/rails db:seed:replant
+
+
+✅ Tests: Seeds passed in 0.72s
+
+✅ Continuous Integration passed in 12.37s
+[exit 0]
+~~~
+
+</details>
+
+The run above was one scripted sequence: each step's command and output were appended to a log file in the scratchpad, which is quoted verbatim here. The scratchpad is not durable, so this quote is the record.
+
+After self-review, a second sequence on the same fresh clone added the steps the README documents but the first run had not exercised: a refused different file, `REPLACE=1` and back, the version commands, and the U+3000 trimming observation.
+
+<details>
+<summary>Fresh-checkout run, part 2 (refused import, REPLACE=1, versions, U+3000 check)</summary>
+
+~~~text
+$ cp spec/fixtures/files/reviews/valid_other.json other.json
+[exit 0]
+
+$ FILE=other.json bin/rails reviews:import
+Import failed: a different snapshot is already active (digest ef3aa793fd8bd02321360be1d2e9b40594546954a5838175a8810ebdc0a5425f); rerun with REPLACE=1 to replace it. Nothing was changed
+[exit 1]
+
+$ REPLACE=1 FILE=other.json bin/rails reviews:import
+outcome: replaced
+digest: 4f698b4fcd516b4646e8a73008d2c38e82a3bae3ccc6b74d6233852ea7315f63
+rows: 2
+changed: yes
+[exit 0]
+
+$ REPLACE=1 FILE=reviews.json bin/rails reviews:import
+outcome: replaced
+digest: ef3aa793fd8bd02321360be1d2e9b40594546954a5838175a8810ebdc0a5425f
+rows: 10000
+changed: yes
+[exit 0]
+
+$ rm other.json
+[exit 0]
+
+$ ruby -v; bin/rails -v; bundle -v; bundle exec ruby -e 'require "sqlite3"; puts "sqlite3 gem #{SQLite3::VERSION}, SQLite library #{SQLite3::SQLITE_VERSION}"'; python3 --version; sw_vers -productVersion; uname -m
+ruby 3.4.13 (2026-11-19 revision 48857d6f2e) +PRISM [arm64-darwin23]
+Rails 8.1.4.1
+Bundler version 2.7.1
+sqlite3 gem 2.10.2, SQLite library 3.54.1
+Python 3.14.7
+14.6
+arm64
+[exit 0]
+
+$ bin/rails runner 'p = KeywordDensityParams.new(app_id: "　com.roblox.client", start_date: "2025-01-01", end_date: "2025-03-31", keyword_term: "　fun　"); puts({ keyword_term: p.keyword_term, normalized_term: p.normalized_term, app_id: p.app_id, valid: p.valid? }.inspect)'
+{keyword_term: "　fun　", normalized_term: "fun", app_id: "　com.roblox.client", valid: true}
+[exit 0]
+~~~
+
+</details>
+
+Observed in the first run and listed under "Known limitations" in the README:
+- running the Python tests modified the committed `.pyc` files (`git status`: ` M scripts/__pycache__/…`);
+- `reviews.json` showed as untracked (`?? reviews.json`).
+
+Acceptance check for this docs-only ticket: a scratchpad script (`t7_check.sh`, not committed) greps README.md and ai.md for each acceptance criterion's required content. On main's versions of the two files it failed 27 of 29 checks; on this branch it passes 29 of 29. `bin/ci` on the branch (no code changed): `✅ Continuous Integration passed`, 144 examples, 0 failures.
+
+Self-review (`reviewer` subagent): `VERDICT APPROVE blockers=0 shoulds=4 nits=5`. Resolution:
+- SHOULD 1 (the README said every command was run on the fresh clone, but the refused import, `REPLACE=1` and `bin/rails server` were not in the transcript): the refused import and the REPLACE round trip were run on the same fresh clone (part 2 above) and their outputs added to the README. The README now says the server ran as `bin/rails server -P <pid file>`.
+- SHOULD 2 (most versions had no recorded output): the version commands and their output are in part 2.
+- SHOULD 3 (the U+3000 limitation was not observed, and overstated): observed in part 2 and narrowed. It affects `app_id`, the echoed term and the length check, not matching.
+- SHOULD 4 (the development log credited the non-object JSON crash to a reviewer subagent): corrected; Claude found it in its own re-check. Added to the #13 index row.
+- NIT 1 (it is Ruby `CGI.unescapeHTML`, not "Rails"; the verifier's decoding was described imprecisely), NIT 2 (stderr format incomplete), NIT 3 ("designed to", reader isolation untested), NIT 4 (private repository access): README fixed.
+- NIT 5 (the transcript cannot be checked against raw output; timing is tight): noted above that the run was one scripted sequence quoted verbatim from its log file. That log lived in the non-durable scratchpad.
+
+## Ticket and review index
+
+| Ticket | PR | Merged (squash/merge commit) | Reviews and fixes |
+|---|---|---|---|
+| [#1](https://github.com/fokcep/sensortower-task/issues/1) journal | [#8](https://github.com/fokcep/sensortower-task/pull/8) | 2026-12-16T12:02:45Z, merge commit `57b130a` (also contains the candidate's `ci.yml` runner commits `4981637`, `f8bca6c`) | Self-review subagent: 0 blockers, 2 SHOULDs, 6 NITs. No `/review` comment. |
+| [#2](https://github.com/fokcep/sensortower-task/issues/2) storage | [#9](https://github.com/fokcep/sensortower-task/pull/9) | 2026-12-16T12:40:02Z, `a89f9a6` | Self-review (0/5/8). `/review 9` (0/3/6). `/fix 9`: fixed 2, needs human 2. |
+| [#3](https://github.com/fokcep/sensortower-task/issues/3) import | [#10](https://github.com/fokcep/sensortower-task/pull/10) | 2026-12-16T13:06:12Z, `c1294c3` | Self-review (0/3/9). `/review 10` (0/2/7); no `/fix`, merged as-is. |
+| [#4](https://github.com/fokcep/sensortower-task/issues/4) API | [#11](https://github.com/fokcep/sensortower-task/pull/11) | 2026-12-16T14:15:57Z, `32b8215` | Self-review (0/0/6). No `/review` comment. |
+| [#5](https://github.com/fokcep/sensortower-task/issues/5) Wilson | [#12](https://github.com/fokcep/sensortower-task/pull/12) | 2026-12-16T16:11:38Z, `40bdc3a` | Self-review (0/1/4). No `/review` comment. |
+| [#6](https://github.com/fokcep/sensortower-task/issues/6) verifier | [#13](https://github.com/fokcep/sensortower-task/pull/13) | 2026-12-16T16:33:58Z, `398a8ce` | Self-review subagent hit the usage limit (no findings). Claude's own re-check found and fixed one defect (a non-object JSON answer). `/review 13` (0/3/7); no `/fix`, merged as-is. |
+| [#7](https://github.com/fokcep/sensortower-task/issues/7) README and journal | this branch | not merged | see below |
+
+No human review comments are visible on any PR. Approvals given in the GitHub UI without a comment, if any, are not visible here.
+
+## Development log
+
+Written by Claude from the records above. It is factual and is not the candidate's reflection (see the last section).
+
+### Assumptions and data observations
+- Measured on the supplied file (counts only, no text printed):
+  - 10,000 rows and 88 distinct app IDs; 5,000 integer and 5,000 string IDs;
+  - 5,000 empty titles; dates 2025-01-01 to 2025-11-17;
+  - 8 extra exact duplicate rows;
+  - only `&#39; &#34; &amp; &lt; &gt;` as semicolon-terminated character references;
+  - integer IDs up to 6448311069.
+- A snapshot is identified by the SHA-256 of its raw bytes, and one dataset is active at a time. Row positions are 0-based array indexes.
+- "Density" means the share of reviews that mention the term, not occurrences.
+
+### Decisions, alternatives and how they changed
+- **Database:** the generated SQLite app (product contract). The "Earlier session report" in this file describes a PostgreSQL, API-only implementation that does not exist in this repository; its source is still unexplained.
+- **Normalization:**
+  - On the model, the `app_id`/`title`/`content` writers are overridden instead of using `normalizes`, which runs after string casting and cannot reject `-5` or `true`.
+  - After `/review 9`, an Integer title or content no longer crashes but fails validation.
+  - `cgi/escape` decodes only numeric references plus `&amp; &lt; &gt; &quot; &apos;`, enough for the source.
+- **Import:**
+  - Validate the whole file first (`ReviewSnapshot`), then `insert_all!` in batches with an inline RuboCop disable, instead of 10,000 validated `create!` calls (open question).
+  - After self-review, rows are built through `Review.new`, so the model writers are the only normalization path; the country handling had already drifted.
+  - **Empty `reviews` array: first accepted, then rejected** after self-review, so `REPLACE=1` can never empty the dataset (open question).
+- **Concurrency:** checked in the activerecord 8.1.4.1 source that SQLite transactions begin IMMEDIATE, WAL is on, and busy becomes `StatementTimeout`. The active dataset is re-checked under the lock. `requires_new: true` was removed after a mutation test showed it changed nothing.
+- **Matching query:**
+  - `instr()` instead of `LIKE`, so `%`, `_` and quotes are literal; the term is an Arel bind parameter.
+  - **First a JOIN on the active flag, then a subquery**, after `EXPLAIN QUERY PLAN` showed a full index SCAN. The subquery gives a SEARCH on `(review_dataset_id, app_id, review_date)` and is still one statement.
+- **API:**
+  - `ActionController::API`, avoiding `allow_browser`.
+  - An explicit parameter allowlist instead of `permit`/`expect`, which would drop or reject array values without per-field errors (open question).
+  - HTTP 400, per the ticket, against the controller rule's `:unprocessable_content` (open question).
+  - No imported data returns 200 with zeros (open question).
+  - A controller `rescue_from` for invalid UTF-8 was tried and backed out: Rails raises the error during instrumentation, before the controller's handlers.
+- **Wilson interval:** z from the contract; reference values computed independently in Python before any code. The clamp is a guard; a search found 732 out-of-range raw bounds, all absorbed by four-decimal rounding.
+- **Verifier:** independent stdlib Python. A whole-dataset comparison with the stored normalization found one difference: Python's `html.unescape` decodes a bare `&not` (HTML5 legacy rule). The verifier now decodes only semicolon-terminated references, and the comparison shows 0 differences.
+
+### Duplicate handling
+Identical source rows are kept as separate reviews, distinguished by `source_position`. There is no review ID, and different people can write the same short text. Their effect on the interval (it gets too narrow if they are true duplicates) is explained in the README.
+
+### Mistakes and corrections visible in this log
+- A guessed set of Wilson bounds in a spec, caught by the Python check before coding.
+- A bind-parameter spec that passed vacuously on a 404, tightened.
+- An `exit=0` printed by a piped helper for a refused import (the real exit was 1).
+- `.pyc` files committed with `git add scripts` (#13, still on main).
+- Part of an email address and a home-directory path in early journal entries. The email fragment was removed before merge. The path is still at the line `cd /Users/…/sensortower-task` inside the embedded `journal_check.sh` source in the ticket #1 section; it is left for the candidate to decide, because the journal is append-only.
+- A tab-indented `ci.yml` edit (candidate's commit `4981637`, fixed in `f8bca6c`).
+- Reviewer subagent runs found real defects: `/review 9` SHOULD 1 (an Integer title or content crashed) and `/review 13` SHOULD 2 (exit 1 instead of 2). Separately, Claude's own re-check during ticket #6, made because the subagent had hit the usage limit, found the verifier's crash on a JSON answer that is not an object.
+
+### Open questions (raised in PRs, not answered in any visible record)
+1. May `reviews.json` be committed to the private repository? (Otherwise the real-data checks cannot run in CI.)
+2. Empty `reviews` array: keep rejecting it? (PR #10)
+3. Inline `Rails/SkipsModelValidations` disable for `insert_all!`: acceptable? (PR #10)
+4. No imported data: 200 with zeros, or an error such as 503? (PR #11)
+5. HTTP 400 versus the controller rule's `:unprocessable_content`, and the parameter allowlist. (PR #11)
+6. Apply `step "Tests: verifier (Python)", "python3 -m unittest discover -s scripts"` to `config/ci.rb`? (PR #13)
+7. Follow-up ticket for the PR #13 review: remove the `.pyc` files and ignore `__pycache__/`, clean exit 2 for bad URLs or non-numeric API values, and tests for the `compare()` branches.
+8. Follow-up for the PR #10 review: line and column for malformed JSON; a test that readers never see a partial dataset.
+9. A ticket for the guard-hook false positive (`>` inside a commit message counted as a write).
+10. GitHub billing: `claude.yml` and `dependabot-automerge.yml` still target GitHub-hosted runners, which were refused for failed payments.
+11. `.rubocop.yml` `TargetRubyVersion: 3.3` versus Ruby 3.4.13.
+12. The home-directory path in the ticket #1 journal section: redact it or keep it?
+
+## Missing records (as of 2026-12-16, ticket #7)
+
+Still needed from the candidate. Claude cannot see these:
+1. `sensortower-setup.log`, the kit setup output (checked for secrets).
+2. The full output of the kickoff session's first `bin/ci`. Later full runs are recorded above.
+3. Commands run in other terminals: the pushes of main, the GitHub merges and any GitHub UI reviews, and the output of `setup-runner.sh` on the runner Mac.
+4. The result of CI run 49791978664 on main after merging #8, and the billing resolution, if any.
+5. The source of the "Earlier session report" section (PostgreSQL, 68 examples), or confirmation that it is superseded.
+6. Answers to the open questions above that were decided outside this session.
+7. **The candidate's own AI-usage reflection**: the division of work, the checks personally performed, decisions and changes, and what you would do differently. Claude has not written it and will not.
+
+## AI usage reflection (to be written by the candidate)
+
+Not written yet. This section is reserved for the candidate's own words (see the Journal contract in TICKET_PROMPTS.md). Claude may organise evidence or review the text if asked, but does not write it.
