@@ -2408,4 +2408,15 @@ env RAILS_ENV=test bin/rails db:seed:replant
 
 </details>
 
-<!-- T4_HANDOVER -->
+Commits on `feat/4-keyword-density` (pre-commit RuboCop passed on each):
+
+~~~text
+ccb07c5 feat: add Review query scopes and the keyword_counts aggregate
+28c55ce feat: add KeywordDensityParams for the API query parameters
+e104e53 feat: add KeywordDensity with the rounded density percentage
+3c6e789 feat: add GET /api/v1/keyword-density
+7e186ce chore: document the keyword density API
+fb8c95f chore: journal /review 10 and ticket #4 work
+~~~
+
+Hand-over: branch pushed on its own, then `gh pr create`. PR: [#11 feat: query keyword density](https://github.com/fokcep/sensortower-task/pull/11) (Closes #4). Questions for the candidate in the PR: behaviour with no imported data, HTTP 400 versus the controller rule's `:unprocessable_content`, and the parameter allowlist. `/feature` result: `RESULT state=pr-open pr=11`.
