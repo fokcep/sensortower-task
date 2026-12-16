@@ -30,6 +30,19 @@ RSpec.describe ReviewDataset do
     expect(build(:review_dataset, active: false)).to be_valid
   end
 
+  describe ".current" do
+    it "returns the active dataset" do
+      create(:review_dataset, active: false)
+      active = create(:review_dataset, active: true)
+      expect(described_class.current).to eq(active)
+    end
+
+    it "returns nil when no dataset is active" do
+      create(:review_dataset, active: false)
+      expect(described_class.current).to be_nil
+    end
+  end
+
   it "enforces a single active dataset in the database" do
     create(:review_dataset, active: true)
     expect { build(:review_dataset, active: true).save!(validate: false) }
