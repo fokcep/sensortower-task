@@ -18,4 +18,15 @@ RSpec.describe KeywordDensity do
   it "is 100.0 when every review matches" do
     expect(density(7, 7)).to eq(100.0)
   end
+
+  describe "#confidence_interval" do
+    it "is the 95% Wilson interval of the matching share" do
+      expect(described_class.new(total_reviews: 232, matching_reviews: 5).confidence_interval)
+        .to eq(method: "wilson", level: 0.95, lower_percent: 0.924, upper_percent: 4.945)
+    end
+
+    it "is nil when there are no reviews" do
+      expect(described_class.new(total_reviews: 0, matching_reviews: 0).confidence_interval).to be_nil
+    end
+  end
 end

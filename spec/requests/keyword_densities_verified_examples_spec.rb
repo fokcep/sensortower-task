@@ -21,4 +21,10 @@ RSpec.describe "GET /api/v1/keyword-density on the supplied data", if: ENV["REVI
       expect(response.parsed_body.values_at("total_reviews", "matching_reviews", "density_percent")).to eq(example[:expected])
     end
   end
+
+  it "gives the documented Wilson interval for the Roblox example: 0.924% to 4.945%" do
+    get "/api/v1/keyword-density",
+        params: { app_id: "com.roblox.client", start_date: "2025-01-01", end_date: "2025-03-31", keyword_term: "fun game" }
+    expect(response.parsed_body["confidence_interval"].values_at("lower_percent", "upper_percent")).to eq([ 0.924, 4.945 ])
+  end
 end
