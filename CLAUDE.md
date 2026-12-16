@@ -4,7 +4,7 @@ This file is the contract between the team and any AI agent working in this repo
 
 ## What this app is
 Review Performance Metrics (`module SensortowerTask`): an app analyst measures the share of app-store reviews mentioning a keyword for one app and an inclusive date range. Built ticket by ticket (issues #1–#7, see SENSORTOWER_BACKLOG.md and TICKET_PROMPTS.md).
-Exists: review storage and text normalization (`ReviewDataset`, `Review`, `ReviewTextNormalizer`; data model in docs/ARCHITECTURE.md), the `reviews:import` task (`ReviewSnapshot`, `ReviewImport`) and `GET /api/v1/keyword-density` (`Api::V1::KeywordDensitiesController`, `KeywordDensityParams`, `KeywordDensity`). Planned, not built yet: the Wilson interval, the Python verifier. No `root` route.
+Exists: review storage and text normalization (`ReviewDataset`, `Review`, `ReviewTextNormalizer`; data model in docs/ARCHITECTURE.md), the `reviews:import` task (`ReviewSnapshot`, `ReviewImport`) and `GET /api/v1/keyword-density` (`Api::V1::KeywordDensitiesController`, `KeywordDensityParams`, `KeywordDensity`, with a 95% Wilson interval from `WilsonInterval`). Planned, not built yet: the Python verifier and the full README. No `root` route.
 Not here: auth (bcrypt commented out), Active Storage, Action Text/Mailbox, Action Cable, background queue (no Solid*), Tailwind.
 Stack: SQLite in `storage/*.sqlite3`, Propshaft, importmap, Turbo + Stimulus, Puma. Remote: GitHub `origin`, so tickets are issues.
 
@@ -40,7 +40,7 @@ See docs/ARCHITECTURE.md. Thin controllers, queries in model scopes, no DB acces
 Work is a ticket with acceptance criteria. With a GitHub remote it is an issue labelled `ai-ready` (template: .github/ISSUE_TEMPLATE/feature.yml); without one it is a file in `tickets/` (see tickets/README.md). The skills detect which backend applies. Implement with `/feature <number>`. A loose idea becomes a ticket with `/ticket <idea>`. If the ticket is ambiguous, ask (issue comment or a `## Questions` section in the ticket file) and stop; do not guess.
 
 ## Known debt (do not fix opportunistically; needs its own ticket)
-- `README.md` is the stock Rails placeholder.
+- `README.md` is the stock Rails placeholder apart from the confidence-interval section (#7 replaces it).
 - Generator leftovers: `app/javascript/controllers/hello_controller.js`, `app/views/pwa/*` (routes commented out), stock `Dockerfile`.
 - CI's test job runs `db:create db:migrate`, written when there was no `db/schema.rb`; `db:test:prepare` would now work (protected file).
 - `.rubocop.yml` targets Ruby 3.3 while `.ruby-version` is 3.4.13 (human-owned file).
