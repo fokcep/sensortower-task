@@ -26,6 +26,16 @@ RSpec.describe ReviewImport do
       expect(Review.find_by!(source_position: 0).slice(:title, :normalized_title)).to eq("title" => "Fun &amp; Games", "normalized_title" => "fun & games")
     end
 
+    it "keeps review text out of SQL logs while preserving logging for other queries" do
+      output = StringIO.new
+      allow(ActiveRecord::Base).to receive(:logger).and_return(ActiveSupport::Logger.new(output))
+
+      import("valid.json")
+      expect(Review.count).to eq(5)
+      expect(output.string).to include("COUNT(")
+      expect(output.string.downcase).not_to match(/fun &amp; games|fun & games|too many bugs/)
+    end
+
     it "reports the outcome, digest and row count" do
       result = import("valid.json")
       expect([ result.outcome, result.digest, result.row_count, result.changed? ]).to eq([ :imported, valid_digest, 5, true ])

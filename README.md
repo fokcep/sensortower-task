@@ -2,7 +2,7 @@
 
 An app analyst picks an app, an inclusive date range and a keyword. This Rails app answers what share of that app's reviews in the range mention the keyword, and how uncertain that share is (a 95% Wilson interval). Reviews come from a supplied JSON snapshot that a command-line task imports. A read-only JSON endpoint serves the numbers, and a separate Python script checks the endpoint against the raw file.
 
-The development log and the AI usage journal are in [ai.md](ai.md).
+See the [development log](ai.md#development-log), [ticket history](ai.md#ticket-and-review-index), [AI usage reflection](ai.md#ai-usage-reflection) and [Codex follow-up](ai.md#codex-review-and-import-logging) in the journal.
 
 ## Tested with
 
@@ -25,7 +25,7 @@ Not tested: Linux, Windows, other Ruby versions.
 - SQLite 3. The `sqlite3` gem bundles its own library; no server is needed.
 - Python 3 for the verifier, and `jq` for `bin/ci`'s hook self-test.
 - Access to this repository, which is private.
-- The supplied `reviews.json`. It is **not in this repository**. Put a copy in the project root and do not commit it (see Known limitations).
+- The supplied `reviews.json`. Put a copy in the project root for the commands below. Git ignores this copy and the supplied task PDF.
 
 ## Set up
 
@@ -37,6 +37,8 @@ cp /path/to/reviews.json reviews.json
 ```
 
 ## Import the reviews
+
+The importer stores the original review text in SQLite and suppresses SQL debug logging for the bulk inserts. Local logs from earlier versions may still contain review text. Keep the database and logs private.
 
 ```sh
 FILE=reviews.json bin/rails reviews:import
@@ -174,8 +176,6 @@ REVIEWS_JSON=reviews.json COVERAGE=false bin/rspec spec/requests/keyword_densiti
 ## Known limitations (observed)
 
 - **The verifier's Python tests are not run by `bin/ci`.** The step belongs in `config/ci.rb`, a human-owned file; the proposed line is in PR #13.
-- **Compiled Python files are committed.** `scripts/__pycache__/*.pyc` came in with PR #13, and running the verifier or its tests modifies them, so `git status` shows changes afterwards. They should be removed and `__pycache__/` ignored, in a follow-up.
-- **`reviews.json` is not git-ignored.** A copy in the project root shows as untracked, so take care not to commit it.
 - **Invalid UTF-8 in the query string** (e.g. `keyword_term=%FF`) gets Rails' HTML 400 page, not the JSON error shape. Rails raises it before the controller's handlers run.
 - **Malformed JSON on import** is reported as "file is not valid JSON" without a line or column.
 - **Parameter trimming is ASCII-only.** `app_id` and the term are trimmed with Ruby `String#strip`. Observed with `KeywordDensityParams`: an `app_id` with a leading U+3000 ideographic space is kept as is, so it would not match the stored ID. A term surrounded by U+3000 is echoed with them, and they count towards the 200-character limit. Matching itself is unaffected, because the normalized term collapses and trims all Unicode whitespace (`normalized_term: "fun"`).

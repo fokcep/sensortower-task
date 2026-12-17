@@ -1,10 +1,12 @@
-# SensortowerTask – fresh Rails app, domain not built yet (Rails 8.1, Ruby 3.4, SQLite, RSpec, Hotwire)
+# SensortowerTask – Review Performance Metrics (Rails 8.1, Ruby 3.4, SQLite, RSpec, Hotwire)
 
 This file is the contract between the team and any AI agent working in this repo. Read it fully before changing anything.
 
 ## What this app is
 Review Performance Metrics (`module SensortowerTask`): an app analyst measures the share of app-store reviews mentioning a keyword for one app and an inclusive date range. Built ticket by ticket (issues #1–#7, see SENSORTOWER_BACKLOG.md and TICKET_PROMPTS.md).
-Exists: review storage and text normalization (`ReviewDataset`, `Review`, `ReviewTextNormalizer`; data model in docs/ARCHITECTURE.md), the `reviews:import` task (`ReviewSnapshot`, `ReviewImport`) and `GET /api/v1/keyword-density` (`Api::V1::KeywordDensitiesController`, `KeywordDensityParams`, `KeywordDensity`, with a 95% Wilson interval from `WilsonInterval`). Independent check: `scripts/verify_examples.py` (Python stdlib, no app code). Planned, not built yet: the full README. No `root` route.
+See README.md for setup, import, API queries and verification. The data model is in docs/ARCHITECTURE.md.
+`ReviewDataset`, `Review` and `ReviewTextNormalizer` handle storage and matching. The `reviews:import` task uses `ReviewSnapshot` and `ReviewImport`.
+`GET /api/v1/keyword-density` uses `Api::V1::KeywordDensitiesController`, `KeywordDensityParams`, `KeywordDensity` and `WilsonInterval`. The Python script `scripts/verify_examples.py` independently checks the API against the source file. No `root` route.
 Not here: auth (bcrypt commented out), Active Storage, Action Text/Mailbox, Action Cable, background queue (no Solid*), Tailwind.
 Stack: SQLite in `storage/*.sqlite3`, Propshaft, importmap, Turbo + Stimulus, Puma. Remote: GitHub `origin`, so tickets are issues.
 
@@ -13,7 +15,7 @@ Stack: SQLite in `storage/*.sqlite3`, Propshaft, importmap, Turbo + Stimulus, Pu
 |---|---|
 | Full quality gate (what CI runs, incl. `bin/setup`) | `bin/ci` |
 | Tests + coverage gate | `bin/rspec` |
-| One test file (fast, no coverage) | `COVERAGE=false bin/rspec spec/models/post_spec.rb` |
+| One test file (fast, no coverage) | `COVERAGE=false bin/rspec spec/models/review_import_spec.rb` |
 | Lint (autocorrect safe cops) | `bin/rubocop -a` |
 | Security scan | `bin/brakeman --quiet --no-pager --exit-on-warn` |
 | Gem / JS audits | `bin/bundler-audit` ; `bin/importmap audit` |
@@ -42,7 +44,6 @@ See docs/ARCHITECTURE.md. Thin controllers, queries in model scopes, no DB acces
 Work is a ticket with acceptance criteria. With a GitHub remote it is an issue labelled `ai-ready` (template: .github/ISSUE_TEMPLATE/feature.yml); without one it is a file in `tickets/` (see tickets/README.md). The skills detect which backend applies. Implement with `/feature <number>`. A loose idea becomes a ticket with `/ticket <idea>`. If the ticket is ambiguous, ask (issue comment or a `## Questions` section in the ticket file) and stop; do not guess.
 
 ## Known debt (do not fix opportunistically; needs its own ticket)
-- `README.md` is the stock Rails placeholder apart from the confidence-interval section (#7 replaces it).
 - Generator leftovers: `app/javascript/controllers/hello_controller.js`, `app/views/pwa/*` (routes commented out), stock `Dockerfile`.
 - CI's test job runs `db:create db:migrate`, written when there was no `db/schema.rb`; `db:test:prepare` would now work (protected file).
 - The Python verifier tests are not run by `bin/ci`; adding the step needs `config/ci.rb` (human-owned).

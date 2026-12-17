@@ -69,10 +69,13 @@ class ReviewImport
   end
 
   def insert(dataset, rows)
-    rows.each_slice(BATCH_SIZE) do |batch|
-      # rubocop:disable Rails/SkipsModelValidations -- every row was validated by ReviewSnapshot; DB constraints back it up
-      Review.insert_all!(batch.map { |row| row.merge(review_dataset_id: dataset.id) }, returning: false)
-      # rubocop:enable Rails/SkipsModelValidations
+    # insert_all! embeds the review text directly in the SQL, outside parameter filtering.
+    ActiveRecord::Base.logger.silence(Logger::INFO) do
+      rows.each_slice(BATCH_SIZE) do |batch|
+        # rubocop:disable Rails/SkipsModelValidations -- every row was validated by ReviewSnapshot; DB constraints back it up
+        Review.insert_all!(batch.map { |row| row.merge(review_dataset_id: dataset.id) }, returning: false)
+        # rubocop:enable Rails/SkipsModelValidations
+      end
     end
   end
 

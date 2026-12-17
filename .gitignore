@@ -10,6 +10,14 @@
 # Ignore all environment files.
 /.env*
 
+# Keep the supplied review data and assignment brief local.
+/reviews.json
+/Take-home Task_Review Performance Metrics.pdf
+
+# Python verifier bytecode
+__pycache__/
+*.pyc
+
 # Ignore all logfiles and tempfiles.
 /log/*
 /tmp/*
