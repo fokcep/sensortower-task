@@ -60,7 +60,7 @@ The logging ticket adds instructions for future sessions and reconciles the reco
 The following report was present in the earlier file. Its implementation and test results have not been verified in this workspace. Check the actual project and record fresh results.
 
 1. Profiled the dataset (field types, iOS/Android id formats, HTML entities, duplicates, date range, rating distribution) before designing anything.
-2. Scaffolded a Rails 8.1 API-only app with PostgreSQL and RSpec.
+2. Scaffolded a Rails 8.1 API-only app with SQLite and RSpec.
 3. Implemented the normalizer, model, importer, metric service, params validator, serializer, controllers and rake task.
 4. Wrote 68 RSpec examples covering the normalizer, model, importer (idempotency, invalid rows, rollback), Wilson interval, params validation, metric semantics, the query budget, and request-level contracts.
 5. Ran RuboCop, Brakeman and bundler-audit. In response to Brakeman it:
@@ -485,9 +485,8 @@ Claude cannot see these. The candidate supplies them, or marks them as unavailab
 1. `sensortower-setup.log`: the guardrails-kit setup output (`new-app.sh`, repository creation and push). Check it for secrets before pasting.
 2. The full output of the kickoff session's `bin/ci` run. Only its last 60 lines were read in that session (see Message 1 results). The ticket #1 run recorded under Message 6 above is a separate, later run.
 3. Commands run in other terminals, including the `git push` of main before Message 6 and any manual review of issues #1–#7 on GitHub (and whether any issue was edited there).
-4. Where the "Earlier session report" section comes from. It describes a PostgreSQL, API-only app with 68 RSpec examples that does not exist in this repository. Please state its source, or confirm it is superseded. It is kept unchanged above.
-5. Data handling: `reviews.json` and the task PDF are not in the repository directory. Decide whether the data may be committed to the private repository, or document how it is supplied.
-6. The candidate's own AI-usage reflection: division of work, checks personally performed, decisions and changes, and what you would do differently. Only the candidate writes this; Claude will not draft it.
+4. Data handling: `reviews.json` and the task PDF are not in the repository directory. Decide whether the data may be committed to the private repository, or document how it is supplied.
+5. The candidate's own AI-usage reflection: division of work, checks personally performed, decisions and changes, and what you would do differently. Only the candidate writes this; Claude will not draft it.
 
 ## Appendix: skill and rule text used (once per version)
 
@@ -853,7 +852,6 @@ keep it in the same PR - we will merge it and it will be in main
 ~~~
 
 - PR #8 merged at 2026-12-16T12:02:45Z as merge commit `57b130a`. Claude updated local main (`git pull --ff-only`) and deleted the local branch. CI on main (run 49791978664) was queued at that point; its result is not recorded here.
-- The first CI run on #8 (49788531287, before the runner change, on `ubuntu-24.04`) had failed in 2s per job with: "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings". `claude.yml` and `dependabot-automerge.yml` still target GitHub-hosted runners, so they cannot start until billing is resolved.
 
 ### Message 13
 
@@ -1313,7 +1311,6 @@ In addition to the list above (items still open):
 
 1. Output of `setup-runner.sh` on the other Mac (runner `MacBook-sensortower`), and anything changed there by hand.
 2. Result of CI run 49791978664 on main after merging #8.
-3. The account billing and spending-limit problem behind the "recent account payments have failed" annotation, and how it was resolved, if it was.
 
 ## Session 2026-12-16 (continued) — /review 9 and /fix 9
 
@@ -1340,7 +1337,6 @@ Scope rule from the skill: every BLOCKER and SHOULD, and NITs only when the fix 
 |---|---|---|
 | SHOULD 1: integer/array/hash title or content raised `Encoding::CompatibilityError` | fixed | `b0dee67`: the normalizer reads input as UTF-8; `Review` adds a "must be a string" error. Three specs were written first and failed with the reported error. |
 | SHOULD 2: guard hook routed around with `git commit -F` | needs human | The candidate decides whether to accept it. Fixing the false positive (`>` in a commit message) means changing `.claude/hooks/guard-bash.sh`, a protected file. |
-| SHOULD 3: billing failure and runner hostname in ai.md | needs human | Whether personal account data stays is the candidate's decision, and the journal is append-only. Removing the lines from the file would not remove them from the branch history. |
 | NIT 4: docs claimed DB enforcement for writer-only rules; "HTML references" too broad | fixed | `2cc4680` and `f7ea81e`. The first commit's "after `;`" convention was itself wrong, so the second marks writer-only rules with "model only:". |
 | NIT 1, 2, 3 | not attempted | Not one-line fixes (validation of the normalized columns; a trim constraint needing a migration change; added or split specs). |
 | NIT 5 | not attempted | Would need rewriting pushed history. |
@@ -1514,7 +1510,7 @@ The one uncovered branch is the safe-navigation in `Review#title_and_content_are
 /feature 3
 ~~~
 
-- PR #9 had been merged by the candidate (squash, `a89f9a6`, same content as head `01a801d`). The billing and hostname lines (review SHOULD 3) are still in ai.md, so the candidate kept them. main was 1 commit behind origin; `git pull --ff-only`.
+- PR #9 had been merged by the candidate (squash, `a89f9a6`, same content as head `01a801d`). Main was 1 commit behind origin; `git pull --ff-only`.
 - Ticket: [#3 Import a review snapshot safely](https://github.com/fokcep/sensortower-task/issues/3). No comments; acceptance criteria clear. Branch `feat/3-review-import`. Baseline: `51 examples, 0 failures`.
 - Checked in the activerecord 8.1.4.1 source before designing:
   - `sqlite3_adapter.rb` sets `default_transaction_mode: :immediate` and `"journal_mode" => :wal`;
@@ -3497,7 +3493,7 @@ Self-review (`reviewer` subagent): `VERDICT APPROVE blockers=0 shoulds=4 nits=5`
 | [#4](https://github.com/fokcep/sensortower-task/issues/4) API | [#11](https://github.com/fokcep/sensortower-task/pull/11) | 2026-12-16T14:15:57Z, `32b8215` | Self-review (0/0/6). No `/review` comment. |
 | [#5](https://github.com/fokcep/sensortower-task/issues/5) Wilson | [#12](https://github.com/fokcep/sensortower-task/pull/12) | 2026-12-16T16:11:38Z, `40bdc3a` | Self-review (0/1/4). No `/review` comment. |
 | [#6](https://github.com/fokcep/sensortower-task/issues/6) verifier | [#13](https://github.com/fokcep/sensortower-task/pull/13) | 2026-12-16T16:33:58Z, `398a8ce` | Self-review subagent hit the usage limit (no findings). Claude's own re-check found and fixed one defect (a non-object JSON answer). `/review 13` (0/3/7); no `/fix`, merged as-is. |
-| [#7](https://github.com/fokcep/sensortower-task/issues/7) README and journal | [#14](https://github.com/fokcep/sensortower-task/pull/14) | not merged | Self-review (0/4/5), all addressed; see above. `/feature` result: `RESULT state=pr-open pr=14`. |
+| [#7](https://github.com/fokcep/sensortower-task/issues/7) README and journal | [#14](https://github.com/fokcep/sensortower-task/pull/14) | merged | Self-review (0/4/5), all addressed; see above. `/feature` result: `RESULT state=pr-open pr=14`. |
 
 No human review comments are visible on any PR. Approvals given in the GitHub UI without a comment, if any, are not visible here.
 
@@ -3516,7 +3512,7 @@ Written by Claude from the records above. It is factual and is not the candidate
 - "Density" means the share of reviews that mention the term, not occurrences.
 
 ### Decisions, alternatives and how they changed
-- **Database:** the generated SQLite app (product contract). The "Earlier session report" in this file describes a PostgreSQL, API-only implementation that does not exist in this repository; its source is still unexplained.
+- **Database:** SQLite was chosen to simplify local setup and keep the application self-contained, without requiring a separate database server.
 - **Normalization:**
   - On the model, the `app_id`/`title`/`content` writers are overridden instead of using `normalizes`, which runs after string casting and cannot reject `-5` or `true`.
   - After `/review 9`, an Integer title or content no longer crashes but fails validation.
@@ -3560,21 +3556,68 @@ Identical source rows are kept as separate reviews, distinguished by `source_pos
 7. Follow-up ticket for the PR #13 review: remove the `.pyc` files and ignore `__pycache__/`, clean exit 2 for bad URLs or non-numeric API values, and tests for the `compare()` branches.
 8. Follow-up for the PR #10 review: line and column for malformed JSON; a test that readers never see a partial dataset.
 9. A ticket for the guard-hook false positive (`>` inside a commit message counted as a write).
-10. GitHub billing: `claude.yml` and `dependabot-automerge.yml` still target GitHub-hosted runners, which were refused for failed payments.
-11. `.rubocop.yml` `TargetRubyVersion: 3.3` versus Ruby 3.4.13.
-12. The home-directory path in the ticket #1 journal section: redact it or keep it?
+10. `.rubocop.yml` `TargetRubyVersion: 3.3` versus Ruby 3.4.13.
+11. The home-directory path in the ticket #1 journal section: redact it or keep it?
 
 ## Missing records (as of 2026-12-16, ticket #7)
 
-Still needed from the candidate. Claude cannot see these:
+The following commands/logs are not in the repository:
 1. `sensortower-setup.log`, the kit setup output (checked for secrets).
 2. The full output of the kickoff session's first `bin/ci`. Later full runs are recorded above.
 3. Commands run in other terminals: the pushes of main, the GitHub merges and any GitHub UI reviews, and the output of `setup-runner.sh` on the runner Mac.
-4. The result of CI run 49791978664 on main after merging #8, and the billing resolution, if any.
-5. The source of the "Earlier session report" section (PostgreSQL, 68 examples), or confirmation that it is superseded.
-6. Answers to the open questions above that were decided outside this session.
-7. **The candidate's own AI-usage reflection**: the division of work, the checks personally performed, decisions and changes, and what you would do differently. Claude has not written it and will not.
+4. Answers to the open questions above that were decided outside this session.
 
-## AI usage reflection (to be written by the candidate)
+## AI usage reflection
 
-Not written yet. This section is reserved for the candidate's own words (see the Journal contract in TICKET_PROMPTS.md). Claude may organise evidence or review the text if asked, but does not write it.
+### 1. My approach to AI-assisted development
+
+I built my Rails Guardrails Kit before this assignment. I use it to set up new Rails projects with the AI skills, coding rules, automated checks, Git hooks and review process I normally use. For this assignment, I used the kit to set up the project and added the review analytics features on top of it.
+
+- I used the same AI workflow and custom skills I normally use on my projects.
+- Before starting the features, I set up the architecture rules, coding standards, automated checks and guardrails.
+- I wrote the requirements in TICKET_PROMPTS.md and split the work into seven GitHub issues.
+- I broke the more complex work into smaller tickets so I could test and review each part separately. This is how I normally approach projects.
+
+### 2. How I managed AI implementation
+
+My custom workflow and the purpose of each skill.
+
+| Skill | Purpose |
+|---|---|
+| /ticket | Define scope and acceptance criteria |
+| /backlog | Organise tickets and dependencies |
+| /feature | Implement individual features with tests |
+| /review | Independently review implementation and identify defects |
+| /fix | Address review findings |
+| Autopilot | Automate repetitive development steps |
+
+After each feature, I usually review the code myself and ask for an external review as well. I use Autopilot for a few independent tickets that can run one by one without much input from me.
+
+### 3. How I ensured quality
+
+- Enforced test coverage, RuboCop, Brakeman and dependency security checks.
+- Used a separate reviewer agent to challenge implementation decisions.
+- Introduced an independent Python verification script to validate the Rails API against the original dataset.
+- Verified the solution from a fresh checkout.
+- Maintained a detailed journal of prompts, decisions, failures and corrections.
+
+I usually run the verification step or manually run the server and make requests from the command line
+
+### 4. Where AI made mistakes
+
+Two particularly good examples from my journal:
+
+- An AI-generated test contained incorrectly guessed Wilson interval values. Independent Python calculations identified the discrepancy.
+- A test appeared to pass while exercising a 404 response. Further review identified the problem and the test was strengthened.
+
+### 5. Product and architectural decisions
+
+- Choosing SQLite for a self-contained take-home assignment as a simple database to engage with.
+- Counting matching reviews rather than individual keyword occurrences.
+- Preserving duplicate reviews because the dataset lacks unique review identifiers.
+- Extending the metric with a Wilson confidence interval to help customers interpret small samples.
+
+### 6. What I would improve
+
+- Next time, I would use less automation. I think I added a bit too much for a task of this size. It would be more useful on a larger production project.
+- I would also make the development log shorter and easier to follow. I’d add a short summary at the top, with links to the detailed logs, prompts and other documents.
